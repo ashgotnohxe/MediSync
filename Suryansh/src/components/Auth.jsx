@@ -52,26 +52,26 @@ export default function Auth({ onLogin, onBack }) {
     if (!validate()) return;
 
     setLoading(true);
+    const cleanUsername = username.trim();
 
     let users = {};
     const savedUsers = localStorage.getItem("cb_users");
     if (savedUsers !== null) {
       try {
         users = JSON.parse(savedUsers);
-      } catch (e) {
+      } catch {
         users = {};
       }
     }
 
     if (mode === "signup") {
-      if (users[username]) {
-        setError("Username already exists. Please login.");
-        setMode("login");
+      if (users[cleanUsername]) {
+        setError("Username already exists. Please choose another username or switch to Login.");
         setLoading(false);
         return;
       }
 
-      users[username] = {
+      users[cleanUsername] = {
         password: password,
         role: role,
         phone: phone || "+91 9876543210",
@@ -79,16 +79,16 @@ export default function Auth({ onLogin, onBack }) {
         bloodGroup: bloodGroup,
       };
       localStorage.setItem("cb_users", JSON.stringify(users));
-      localStorage.setItem("cb_session", username);
+      localStorage.setItem("cb_session", cleanUsername);
       localStorage.setItem("cb_role", role);
 
       if (role === "patient") {
         const currentPatients = await loadData("patients_registry", true, []);
-        const exists = currentPatients.some((p) => p.name.toLowerCase() === username.toLowerCase());
+        const exists = currentPatients.some((p) => p.name.toLowerCase() === cleanUsername.toLowerCase());
         if (!exists) {
           const newPatient = {
             id: "p_" + Date.now(),
-            name: username,
+            name: cleanUsername,
             phone: phone || "+91 9876543210",
             age: age || "28",
             bloodGroup: bloodGroup,
@@ -99,31 +99,33 @@ export default function Auth({ onLogin, onBack }) {
       }
 
       setLoading(false);
-      onLogin(username, role);
+      onLogin(cleanUsername, role);
     } else {
-      const account = users[username];
+      const account = users[cleanUsername];
       if (!account) {
-        if (username.toLowerCase().includes("doc") || role === "doctor") {
-          localStorage.setItem("cb_session", username);
-          localStorage.setItem("cb_role", "doctor");
-          setLoading(false);
-          onLogin(username, "doctor");
-          return;
-        }
-        setError("No account found. Please sign up.");
-        setMode("signup");
+        setError("No account found for this username. Please sign up first.");
         setLoading(false);
         return;
       }
+
+      const savedRole = account.role || "patient";
+      if (savedRole !== role) {
+        const roleLabel = savedRole === "doctor" ? "Doctor" : "Patient";
+        setError(`This account is registered as ${roleLabel}. Select the correct role tab.`);
+        setLoading(false);
+        return;
+      }
+
       if (account.password !== password) {
         setError("Wrong password");
         setLoading(false);
         return;
       }
-      localStorage.setItem("cb_session", username);
-      localStorage.setItem("cb_role", account.role || role);
+
+      localStorage.setItem("cb_session", cleanUsername);
+      localStorage.setItem("cb_role", savedRole);
       setLoading(false);
-      onLogin(username, account.role || role);
+      onLogin(cleanUsername, savedRole);
     }
   }
 

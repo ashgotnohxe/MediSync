@@ -1,5 +1,8 @@
 import { useState, useEffect } from "react";
 import PaymentModal from "./PaymentModal";
+import { useFetch } from "../hooks/useFetch";
+import { useDebounce } from "../hooks/useDebounce";
+import { getDoctors } from "../services/doctorService";
 
 const specialties = [
   "General Physician",
@@ -12,36 +15,12 @@ const specialties = [
   "Neurologist",
 ];
 
-const doctorNames = [
-  "Ananya Rao", "Vikram Sen", "Meera Iyer", "Farhan Ali", "Kavita Joshi",
-  "Rohan Das", "Priya Nair", "Sanjay Mehta", "Neha Kapoor", "Arjun Singh",
-  "Divya Menon", "Karan Malhotra", "Simran Kaur", "Aditya Verma", "Pooja Sharma",
-  "Rahul Khanna", "Ritu Bansal", "Manish Gupta", "Sneha Reddy", "Amit Chopra",
-  "Kritika Sinha", "Nikhil Bhatia", "Anjali Desai", "Suresh Pillai", "Tanvi Shah",
-  "Deepak Yadav", "Ishita Roy", "Varun Kapoor", "Payal Agarwal", "Gaurav Nanda",
-  "Swati Kulkarni", "Rajesh Pandey", "Nidhi Trivedi", "Harsh Vora", "Komal Saxena",
-  "Yash Thakur", "Alisha Fernandes", "Mohit Chawla", "Preeti Rawat", "Siddharth Menon",
-];
+// Number of doctor cards shown per page (used with json-server _page & _limit)
+const PAGE_SIZE = 6;
 
-const doctorList = doctorNames.map((name, index) => ({
-  id: index + 1,
-  name: "Dr. " + name,
-  specialty: specialties[index % specialties.length],
-  price: 150 + (index % 8) * 30,
-  experience: (5 + (index % 12)) + " yrs",
-  rating: (4.5 + ((index % 5) * 0.1)).toFixed(1),
-}));
-
-// Fake API (real project me yahan fetch("/api/doctors") aayega)
-function fetchDoctorsFromApi() {
-  return new Promise((resolve) => {
-    setTimeout(() => resolve(doctorList), 800);
-  });
-}
-
-// Profile modal ke liye extra details (doctor ke id se bante hain)
+// Extra profile modal details generated from the doctor's numeric ID
 function getProfileDetails(doctor) {
-  const index = doctor.id - 1;
+  const index = Number(doctor.id) - 1;
   const days = ["Monday - Saturday", "Monday - Friday", "Tuesday - Sunday"];
   const timings = ["09:00 AM - 05:00 PM", "10:00 AM - 06:00 PM", "08:00 AM - 02:00 PM"];
   const wings = ["A", "B", "C"];
@@ -51,18 +30,6 @@ function getProfileDetails(doctor) {
     branch: "MediSync Central Healthcare, Wing " + wings[index % wings.length],
   };
 }
-
-// ---------- Debounce hook (search ke liye) ----------
-function useDebounce(value, delay) {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(t);
-  }, [value, delay]);
-  return debounced;
-}
-
-const PAGE_SIZE = 9;
 
 const medicineByCategory = {
   fever: {
@@ -152,40 +119,49 @@ export default function DoctorsPage({ username }) {
   const [callSeconds, setCallSeconds] = useState(0);
   const [profileDoctor, setProfileDoctor] = useState(null); // Profile modal
 
-  // New states: API data, loading, error
-  const [doctors, setDoctors] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-
-  // New states: search, sort, pagination
+  // Search, sort, and pagination states
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("default");
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const debouncedSearch = useDebounce(search, 400);
+  const [page, setPage] = useState(1);
 
-  async function loadDoctors() {
-    setLoading(true);
-    setLoadError("");
-    try {
-      const data = await fetchDoctorsFromApi();
-      setDoctors(data);
-    } catch (e) {
-      setLoadError("Could not load doctors. Please try again.");
-    } finally {
-      setLoading(false);
+  // Wait 300ms after typing stops before calling the API
+  const debouncedSearch = useDebounce(search, 300);
+
+  // Fetch doctors from json-server whenever page, filter, search, or sort changes
+  const {
+    data: doctorsData,
+    loading,
+    error: loadError,
+    refetch,
+  } = useFetch(() => {
+    const params = {
+      _page: page,
+      _limit: PAGE_SIZE,
+    };
+
+    if (filter !== "All") {
+      params.specialty = filter;
     }
-  }
+    if (debouncedSearch.trim()) {
+      params.q = debouncedSearch.trim();
+    }
+    if (sortBy === "priceLow") {
+      params._sort = "price";
+      params._order = "asc";
+    } else if (sortBy === "priceHigh") {
+      params._sort = "price";
+      params._order = "desc";
+    } else if (sortBy === "rating") {
+      params._sort = "rating";
+      params._order = "desc";
+    }
 
-  useEffect(() => {
-    loadDoctors();
-  }, []);
+    return getDoctors(params);
+  }, [page, filter, debouncedSearch, sortBy]);
 
-  // Filter / search / sort badalne par pagination reset
-  useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
-  }, [filter, debouncedSearch, sortBy]);
+  const doctors = doctorsData || [];
 
-  // Esc dabane par Profile modal band ho jaye
+  // Close profile modal when pressing Escape
   useEffect(() => {
     if (!profileDoctor) return;
     function onKeyDown(e) {
@@ -203,20 +179,20 @@ export default function DoctorsPage({ username }) {
     return () => clearInterval(timer);
   }, [step]);
 
-  // Filter -> Search -> Sort
-  let filteredDoctors = doctors.filter((d) => {
-    const matchesFilter = filter === "All" || d.specialty === filter;
-    const q = debouncedSearch.trim().toLowerCase();
-    const matchesSearch =
-      q === "" || d.name.toLowerCase().includes(q) || d.specialty.toLowerCase().includes(q);
-    return matchesFilter && matchesSearch;
-  });
+  function handleSearchChange(e) {
+    setSearch(e.target.value);
+    setPage(1);
+  }
 
-  if (sortBy === "priceLow") filteredDoctors = [...filteredDoctors].sort((a, b) => a.price - b.price);
-  if (sortBy === "priceHigh") filteredDoctors = [...filteredDoctors].sort((a, b) => b.price - a.price);
-  if (sortBy === "rating") filteredDoctors = [...filteredDoctors].sort((a, b) => Number(b.rating) - Number(a.rating));
+  function handleSortChange(e) {
+    setSortBy(e.target.value);
+    setPage(1);
+  }
 
-  const visibleDoctors = filteredDoctors.slice(0, visibleCount);
+  function handleFilterChange(specialty) {
+    setFilter(specialty);
+    setPage(1);
+  }
 
   function consultFromProfile(doctor) {
     setProfileDoctor(null);
@@ -445,13 +421,13 @@ export default function DoctorsPage({ username }) {
           style={{ flex: 1, minWidth: "200px", marginBottom: 0 }}
           placeholder="🔍 Search doctor or specialty..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={handleSearchChange}
         />
         <select
           className="auth-input"
           style={{ width: "200px", marginBottom: 0 }}
           value={sortBy}
-          onChange={(e) => setSortBy(e.target.value)}
+          onChange={handleSortChange}
         >
           <option value="default">Sort: Default</option>
           <option value="priceLow">Price: Low to High</option>
@@ -464,7 +440,7 @@ export default function DoctorsPage({ username }) {
       <div className="doc-filters">
         <button
           className={`doc-filter-pill ${filter === "All" ? "active" : ""}`}
-          onClick={() => setFilter("All")}
+          onClick={() => handleFilterChange("All")}
         >
           All
         </button>
@@ -472,78 +448,114 @@ export default function DoctorsPage({ username }) {
           <button
             key={s}
             className={`doc-filter-pill ${filter === s ? "active" : ""}`}
-            onClick={() => setFilter(s)}
+            onClick={() => handleFilterChange(s)}
           >
             {s}
           </button>
         ))}
       </div>
 
-      {/* Loading / Error / Empty / List */}
-      {loading && <p style={{ padding: "30px", textAlign: "center" }}>⏳ Loading doctors...</p>}
+      {/* Loading skeleton UI */}
+      {loading && (
+        <div>
+          <p className="doc-loading" style={{ padding: "12px 0 20px" }}>⏳ Loading doctors...</p>
+          <div className="doc-grid">
+            {Array.from({ length: PAGE_SIZE }).map((_, idx) => (
+              <div key={idx} className="doc-card" style={{ opacity: 0.6 }}>
+                <div className="doc-card-top">
+                  <div className="doc-avatar">⏳</div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ height: "16px", width: "70%", background: "#e2e8f0", borderRadius: "6px", marginBottom: "8px" }} />
+                    <div style={{ height: "12px", width: "50%", background: "#e2e8f0", borderRadius: "6px", marginBottom: "6px" }} />
+                    <div style={{ height: "12px", width: "40%", background: "#e2e8f0", borderRadius: "6px" }} />
+                  </div>
+                </div>
+                <div className="doc-card-bottom">
+                  <div style={{ height: "16px", width: "80px", background: "#e2e8f0", borderRadius: "6px" }} />
+                  <div style={{ height: "32px", width: "110px", background: "#e2e8f0", borderRadius: "10px" }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
+      {/* Error state with Retry button */}
       {!loading && loadError && (
         <div style={{ padding: "30px", textAlign: "center" }}>
           <p className="appt-error">{loadError}</p>
-          <button className="doc-call-btn" onClick={loadDoctors}>
+          <button className="doc-call-btn" style={{ marginTop: "12px" }} onClick={refetch}>
             Retry
           </button>
         </div>
       )}
 
-      {!loading && !loadError && filteredDoctors.length === 0 && (
+      {/* Empty state */}
+      {!loading && !loadError && doctors.length === 0 && (
         <p style={{ padding: "30px", textAlign: "center", color: "#64748b" }}>
           No doctors found. Try a different search.
         </p>
       )}
 
-      {!loading && !loadError && filteredDoctors.length > 0 && (
-        <>
-          <div className="doc-grid">
-            {visibleDoctors.map((doc) => (
-              <div key={doc.id} className="doc-card">
-                <div className="doc-card-top">
-                  <div className="doc-avatar">🧑‍⚕️</div>
-                  <div>
-                    <h3 className="doc-name">{doc.name}</h3>
-                    <p className="doc-spec">{doc.specialty}</p>
-                    <p className="doc-exp">{doc.experience} exp · ⭐ {doc.rating}</p>
-                  </div>
-                </div>
-                <div className="doc-card-bottom">
-                  <span className="doc-price">₹{doc.price} / consult</span>
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <button
-                      className="modal-cancel-btn"
-                      style={{ width: "auto", padding: "6px 14px", fontSize: "13px" }}
-                      onClick={() => setProfileDoctor(doc)}
-                    >
-                      Profile
-                    </button>
-                    <button className="doc-call-btn" onClick={() => openCall(doc)}>
-                      Consult Now
-                    </button>
-                  </div>
+      {/* Doctors Grid */}
+      {!loading && !loadError && doctors.length > 0 && (
+        <div className="doc-grid">
+          {doctors.map((doc) => (
+            <div key={doc.id} className="doc-card">
+              <div className="doc-card-top">
+                <div className="doc-avatar">🧑‍⚕️</div>
+                <div>
+                  <h3 className="doc-name">{doc.name}</h3>
+                  <p className="doc-spec">{doc.specialty}</p>
+                  <p className="doc-exp">{doc.experience} exp · ⭐ {doc.rating}</p>
                 </div>
               </div>
-            ))}
-          </div>
-
-          {/* Pagination: Load More */}
-          {visibleCount < filteredDoctors.length && (
-            <div style={{ textAlign: "center", margin: "24px 0" }}>
-              <button className="doc-call-btn" onClick={() => setVisibleCount(visibleCount + PAGE_SIZE)}>
-                Load More ({filteredDoctors.length - visibleCount} left)
-              </button>
+              <div className="doc-card-bottom">
+                <span className="doc-price">₹{doc.price} / consult</span>
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <button
+                    className="modal-cancel-btn"
+                    style={{ width: "auto", padding: "6px 14px", fontSize: "13px" }}
+                    onClick={() => setProfileDoctor(doc)}
+                  >
+                    Profile
+                  </button>
+                  <button className="doc-call-btn" onClick={() => openCall(doc)}>
+                    Consult Now
+                  </button>
+                </div>
+              </div>
             </div>
-          )}
-        </>
+          ))}
+        </div>
+      )}
+
+      {/* Pagination with Prev / Next buttons */}
+      {!loading && !loadError && (doctors.length > 0 || page > 1) && (
+        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "12px", margin: "24px 0" }}>
+          <button
+            className="doc-filter-pill"
+            disabled={page === 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            style={{ opacity: page === 1 ? 0.5 : 1, cursor: page === 1 ? "not-allowed" : "pointer" }}
+          >
+            ← Prev
+          </button>
+          <span style={{ fontWeight: 600, fontSize: "14px" }}>Page {page}</span>
+          <button
+            className="doc-filter-pill"
+            disabled={doctors.length < PAGE_SIZE}
+            onClick={() => setPage((p) => p + 1)}
+            style={{ opacity: doctors.length < PAGE_SIZE ? 0.5 : 1, cursor: doctors.length < PAGE_SIZE ? "not-allowed" : "pointer" }}
+          >
+            Next →
+          </button>
+        </div>
       )}
 
       {/* ---------- Profile Modal ---------- */}
       {profileDoctor && (
         <div className="modal-overlay" onClick={() => setProfileDoctor(null)}>
-          {/* box ke andar click karne se modal band nahi hoga */}
           <div className="modal-box" style={{ maxWidth: "480px" }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
               <div>
