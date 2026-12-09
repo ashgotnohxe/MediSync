@@ -1,13 +1,11 @@
 import { useState, useEffect } from "react";
-import { useTheme } from "../context/ThemeContext";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 import { loadData, saveData, QUEUE_SEED } from "../mock-storage";
 import Layout from "./Layout";
 import DoctorPatientsPage from "./DoctorPatientsPage";
 import DoctorBedsPage from "./DoctorBedsPage";
 import DoctorDirectoryPage from "./DoctorDirectoryPage";
 import RegisterPatientPage from "./RegisterPatientPage";
-import NotFoundPage from "./NotFoundPage";
 
 function StatCard({ icon, value, label, accentClass }) {
   return (
@@ -133,10 +131,7 @@ export default function DoctorApp({ doctorName, onLogout }) {
 
   return (
     <Routes>
-      <Route
-        path="/"
-        element={<Layout doctorName={doctorName} onLogout={onLogout} />}
-      >
+      <Route element={<Layout doctorName={doctorName} onLogout={onLogout} />}>
         <Route
           index
           element={
@@ -167,11 +162,11 @@ export default function DoctorApp({ doctorName, onLogout }) {
           }
         />
 
-        <Route path="beds" element={<DoctorBedsPage />} />
         <Route path="patients" element={<DoctorPatientsPage />} />
+        <Route path="beds" element={<DoctorBedsPage />} />
         <Route path="register-patient" element={<RegisterPatientPage />} />
         <Route path="directory" element={<DoctorDirectoryPage />} />
-        <Route path="*" element={<NotFoundPage />} />
+        <Route path="*" element={<Navigate to="/doctor-portal" replace />} />
       </Route>
     </Routes>
   );

@@ -1,0 +1,239 @@
+{
+  "users": [],
+  "doctors": [
+    { "id": 1, "name": "Dr. Ananya Rao", "specialty": "General Physician", "experience": "8 yrs", "rating": 4.8, "price": 150 },
+    { "id": 2, "name": "Dr. Vikram Sen", "specialty": "Cardiologist", "experience": "12 yrs", "rating": 4.9, "price": 200 },
+    { "id": 3, "name": "Dr. Meera Iyer", "specialty": "Pediatrician", "experience": "9 yrs", "rating": 4.7, "price": 160 },
+    { "id": 4, "name": "Dr. Farhan Ali", "specialty": "Dermatologist", "experience": "7 yrs", "rating": 4.6, "price": 180 },
+    { "id": 5, "name": "Dr. Kavita Joshi", "specialty": "Orthopedic", "experience": "14 yrs", "rating": 4.9, "price": 220 },
+    { "id": 6, "name": "Dr. Rohan Das", "specialty": "Gynecologist", "experience": "10 yrs", "rating": 4.8, "price": 190 },
+    { "id": 7, "name": "Dr. Priya Nair", "specialty": "ENT Specialist", "experience": "6 yrs", "rating": 4.5, "price": 150 },
+    { "id": 8, "name": "Dr. Sanjay Mehta", "specialty": "Neurologist", "experience": "15 yrs", "rating": 4.9, "price": 250 },
+    { "id": 9, "name": "Dr. Neha Kapoor", "specialty": "General Physician", "experience": "5 yrs", "rating": 4.6, "price": 150 },
+    { "id": 10, "name": "Dr. Arjun Singh", "specialty": "Cardiologist", "experience": "11 yrs", "rating": 4.8, "price": 210 },
+    { "id": 11, "name": "Dr. Divya Menon", "specialty": "Pediatrician", "experience": "15 yrs", "rating": 4.5, "price": 210 },
+    { "id": 12, "name": "Dr. Karan Malhotra", "specialty": "Dermatologist", "experience": "16 yrs", "rating": 4.6, "price": 240 },
+    { "id": 13, "name": "Dr. Simran Kaur", "specialty": "Orthopedic", "experience": "5 yrs", "rating": 4.7, "price": 270 },
+    { "id": 14, "name": "Dr. Aditya Verma", "specialty": "Gynecologist", "experience": "6 yrs", "rating": 4.8, "price": 300 },
+    { "id": 15, "name": "Dr. Pooja Sharma", "specialty": "ENT Specialist", "experience": "7 yrs", "rating": 4.9, "price": 330 },
+    { "id": 16, "name": "Dr. Rahul Khanna", "specialty": "Neurologist", "experience": "8 yrs", "rating": 4.5, "price": 360 },
+    { "id": 17, "name": "Dr. Ritu Bansal", "specialty": "General Physician", "experience": "9 yrs", "rating": 4.6, "price": 150 },
+    { "id": 18, "name": "Dr. Manish Gupta", "specialty": "Cardiologist", "experience": "10 yrs", "rating": 4.7, "price": 180 },
+    { "id": 19, "name": "Dr. Sneha Reddy", "specialty": "Pediatrician", "experience": "11 yrs", "rating": 4.8, "price": 210 },
+    { "id": 20, "name": "Dr. Amit Chopra", "specialty": "Dermatologist", "experience": "12 yrs", "rating": 4.9, "price": 240 },
+    { "id": 21, "name": "Dr. Kritika Sinha", "specialty": "Orthopedic", "experience": "13 yrs", "rating": 4.5, "price": 270 },
+    { "id": 22, "name": "Dr. Nikhil Bhatia", "specialty": "Gynecologist", "experience": "14 yrs", "rating": 4.6, "price": 300 },
+    { "id": 23, "name": "Dr. Anjali Desai", "specialty": "ENT Specialist", "experience": "15 yrs", "rating": 4.7, "price": 330 },
+    { "id": 24, "name": "Dr. Suresh Pillai", "specialty": "Neurologist", "experience": "16 yrs", "rating": 4.8, "price": 360 },
+    { "id": 25, "name": "Dr. Tanvi Shah", "specialty": "General Physician", "experience": "5 yrs", "rating": 4.9, "price": 150 },
+    { "id": 26, "name": "Dr. Deepak Yadav", "specialty": "Cardiologist", "experience": "6 yrs", "rating": 4.5, "price": 180 },
+    { "id": 27, "name": "Dr. Ishita Roy", "specialty": "Pediatrician", "experience": "7 yrs", "rating": 4.6, "price": 210 },
+    { "id": 28, "name": "Dr. Varun Kapoor", "specialty": "Dermatologist", "experience": "8 yrs", "rating": 4.7, "price": 240 },
+    { "id": 29, "name": "Dr. Payal Agarwal", "specialty": "Orthopedic", "experience": "9 yrs", "rating": 4.8, "price": 270 },
+    { "id": 30, "name": "Dr. Gaurav Nanda", "specialty": "Gynecologist", "experience": "10 yrs", "rating": 4.9, "price": 300 },
+    { "id": 31, "name": "Dr. Swati Kulkarni", "specialty": "ENT Specialist", "experience": "11 yrs", "rating": 4.5, "price": 330 },
+    { "id": 32, "name": "Dr. Rajesh Pandey", "specialty": "Neurologist", "experience": "12 yrs", "rating": 4.6, "price": 360 },
+    { "id": 33, "name": "Dr. Nidhi Trivedi", "specialty": "General Physician", "experience": "13 yrs", "rating": 4.7, "price": 150 },
+    { "id": 34, "name": "Dr. Harsh Vora", "specialty": "Cardiologist", "experience": "14 yrs", "rating": 4.8, "price": 180 },
+    { "id": 35, "name": "Dr. Komal Saxena", "specialty": "Pediatrician", "experience": "15 yrs", "rating": 4.9, "price": 210 },
+    { "id": 36, "name": "Dr. Yash Thakur", "specialty": "Dermatologist", "experience": "16 yrs", "rating": 4.5, "price": 240 },
+    { "id": 37, "name": "Dr. Alisha Fernandes", "specialty": "Orthopedic", "experience": "5 yrs", "rating": 4.6, "price": 270 },
+    { "id": 38, "name": "Dr. Mohit Chawla", "specialty": "Gynecologist", "experience": "6 yrs", "rating": 4.7, "price": 300 },
+    { "id": 39, "name": "Dr. Preeti Rawat", "specialty": "ENT Specialist", "experience": "7 yrs", "rating": 4.8, "price": 330 },
+    { "id": 40, "name": "Dr. Siddharth Menon", "specialty": "Neurologist", "experience": "8 yrs", "rating": 4.9, "price": 360 }
+  ],
+  "appointments": [
+    {
+      "id": 1,
+      "doctor": "Dr. Ananya Rao",
+      "slot": "10:30 AM",
+      "time": "10:30 AM",
+      "patient": "Rahul Verma",
+      "patientName": "Rahul Verma",
+      "status": "waiting",
+      "bookedAt": 1733740800000
+    },
+    {
+      "id": 2,
+      "doctor": "Dr. Farhan Ali",
+      "slot": "11:00 AM",
+      "time": "11:00 AM",
+      "patient": "Sneha Kapoor",
+      "patientName": "Sneha Kapoor",
+      "status": "waiting",
+      "bookedAt": 1733742600000
+    }
+  ],
+  "medicines": [
+    { "id": 1, "name": "Paracetamol 500mg", "price": 25, "category": "Fever", "tags": ["fever", "pain", "headache"] },
+    { "id": 2, "name": "ORS Electrolyte Sachets", "price": 20, "category": "Dehydration", "tags": ["dehydration", "diarrhea", "vomit", "weakness"] },
+    { "id": 3, "name": "Cetirizine 10mg", "price": 30, "category": "Allergy", "tags": ["allergy", "itching", "cold", "sneeze"] },
+    { "id": 4, "name": "Antiseptic Spray", "price": 85, "category": "First Aid", "tags": ["cut", "wound", "injury", "blood"] },
+    { "id": 5, "name": "Cough Syrup Herbal", "price": 65, "category": "Cold & Cough", "tags": ["cough", "cold", "throat", "mucus"] },
+    { "id": 6, "name": "Digital Thermometer", "price": 150, "category": "First Aid", "tags": ["fever", "temperature", "check"] },
+    { "id": 7, "name": "Ibuprofen 400mg", "price": 35, "category": "Pain Relief", "tags": ["pain", "fever", "body ache", "joint"] },
+    { "id": 8, "name": "Antacid Tablets", "price": 40, "category": "Digestion", "tags": ["acidity", "stomach ache", "gas", "heartburn"] },
+    { "id": 9, "name": "Multivitamin Immunity", "price": 120, "category": "Vitamins", "tags": ["weakness", "fatigue", "energy"] },
+    { "id": 10, "name": "Vitamin C Chewable", "price": 90, "category": "Vitamins", "tags": ["immunity", "cold", "skin"] },
+    { "id": 11, "name": "Band-Aid Pack (10x)", "price": 45, "category": "First Aid", "tags": ["cut", "wound", "scrape"] },
+    { "id": 12, "name": "Crepe Bandage", "price": 55, "category": "First Aid", "tags": ["sprain", "injury", "swelling"] }
+  ],
+  "orders": [
+    {
+      "id": 1,
+      "username": "Rahul Verma",
+      "items": [
+        { "id": 1, "name": "Paracetamol 500mg", "price": 25, "qty": 2 },
+        { "id": 3, "name": "Cetirizine 10mg", "price": 30, "qty": 1 }
+      ],
+      "total": 80,
+      "placedAt": 1733740800000,
+      "status": "Confirmed"
+    }
+  ],
+  "hospitals": [
+    {
+      "id": 1,
+      "name": "City Care Hospital",
+      "distance": "1.2 km away",
+      "type": "24x7 Emergency",
+      "categories": ["Cardiac", "Trauma", "General"],
+      "available": 14,
+      "total": 60,
+      "beds": 14,
+      "totalBeds": 60
+    },
+    {
+      "id": 2,
+      "name": "MediSync Multispeciality",
+      "distance": "2.8 km away",
+      "type": "24x7 Emergency",
+      "categories": ["Cardiac", "Neuro"],
+      "available": 3,
+      "total": 40,
+      "beds": 3,
+      "totalBeds": 40
+    },
+    {
+      "id": 3,
+      "name": "Sunrise Children's Hospital",
+      "distance": "3.5 km away",
+      "type": "Pediatric Care",
+      "categories": ["Pediatric", "General"],
+      "available": 9,
+      "total": 30,
+      "beds": 9,
+      "totalBeds": 30
+    },
+    {
+      "id": 4,
+      "name": "Apollo Clinic & Trauma",
+      "distance": "4.1 km away",
+      "type": "24x7 Emergency",
+      "categories": ["Trauma", "Orthopedic"],
+      "available": 11,
+      "total": 25,
+      "beds": 11,
+      "totalBeds": 25
+    }
+  ],
+  "history": [
+    {
+      "id": 1,
+      "username": "Rahul Verma",
+      "type": "consult",
+      "date": "12/09/2026",
+      "doctor": "Dr. Ananya Rao",
+      "duration": "05:12",
+      "medicine": "Paracetamol 500mg",
+      "medicineDescription": "Reduces fever and body pain. Take one tablet twice a day after food.",
+      "medicineOrdered": true,
+      "time": 1733740800000
+    }
+  ],
+  "patients": [
+    { "id": 1, "name": "Ravi Kumar", "age": 34, "bloodGroup": "O+", "phone": "+91 9876543210" },
+    { "id": 2, "name": "Ayesha Khan", "age": 28, "bloodGroup": "A-", "phone": "+91 9876543211" },
+    { "id": 3, "name": "Suresh Menon", "age": 45, "bloodGroup": "B+", "phone": "+91 9876543212" },
+    { "id": 4, "name": "Rahul Verma", "age": 29, "bloodGroup": "B+", "phone": "+91 9876543213" },
+    { "id": 5, "name": "Sneha Kapoor", "age": 31, "bloodGroup": "AB+", "phone": "+91 9876543214" }
+  ],
+  "queue": [
+    {
+      "id": 1,
+      "patientName": "Rahul Verma",
+      "patient": "Rahul Verma",
+      "doctor": "Ananya Rao",
+      "time": "10:30 AM",
+      "slot": "10:30 AM",
+      "status": "waiting",
+      "bookedAt": 1733740800000
+    },
+    {
+      "id": 2,
+      "patientName": "Sneha Kapoor",
+      "patient": "Sneha Kapoor",
+      "doctor": "Farhan Ali",
+      "time": "11:00 AM",
+      "slot": "11:00 AM",
+      "status": "waiting",
+      "bookedAt": 1733742600000
+    },
+    {
+      "id": 3,
+      "patientName": "Aditi Sharma",
+      "patient": "Aditi Sharma",
+      "doctor": "Vikram Sen",
+      "time": "9:15 AM",
+      "slot": "9:15 AM",
+      "status": "done",
+      "bookedAt": 1733737200000
+    }
+  ],
+  "beds": [
+    {
+      "id": 1,
+      "name": "City Care Hospital",
+      "distance": "1.2 km away",
+      "type": "24x7 Emergency",
+      "categories": ["Cardiac", "Trauma", "General"],
+      "available": 14,
+      "total": 60,
+      "beds": 14,
+      "totalBeds": 60
+    },
+    {
+      "id": 2,
+      "name": "MediSync Multispeciality",
+      "distance": "2.8 km away",
+      "type": "24x7 Emergency",
+      "categories": ["Cardiac", "Neuro"],
+      "available": 3,
+      "total": 40,
+      "beds": 3,
+      "totalBeds": 40
+    },
+    {
+      "id": 3,
+      "name": "Sunrise Children's Hospital",
+      "distance": "3.5 km away",
+      "type": "Pediatric Care",
+      "categories": ["Pediatric", "General"],
+      "available": 9,
+      "total": 30,
+      "beds": 9,
+      "totalBeds": 30
+    },
+    {
+      "id": 4,
+      "name": "Apollo Clinic & Trauma",
+      "distance": "4.1 km away",
+      "type": "24x7 Emergency",
+      "categories": ["Trauma", "Orthopedic"],
+      "available": 11,
+      "total": 25,
+      "beds": 11,
+      "totalBeds": 25
+    }
+  ]
+}
