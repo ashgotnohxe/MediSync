@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { loadData, HOSPITALS_SEED } from "../mock-storage";
+import { useFetch } from "../hooks/useFetch";
 import "../App.css";
 
 
@@ -28,67 +29,59 @@ function InputField({ label, name, value, onChange, error, placeholder }) {
   );
 }
 
+function readSavedContacts(storageKey) {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    return saved ? JSON.parse(saved) : [];
+  } catch {
+    return [];
+  }
+}
+
+function getAvailableBeds(hospital) {
+  return hospital.available !== undefined
+    ? hospital.available
+    : hospital.beds !== undefined
+      ? hospital.beds
+      : 0;
+}
+
 export default function EmergencyPage({ username }) {
-  // ----- Hospital beds ke states -----
-  const [hospitals, setHospitals] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const storageKey = `emg_contacts_${username}`;
+
+  const {
+    data: hospitalsData,
+    loading,
+    error,
+    refetch: loadBeds,
+  } = useFetch(() => loadData("beds", true, HOSPITALS_SEED), []);
+
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("none");
 
-  const [myContacts, setMyContacts] = useState([]);
+  const [myContacts, setMyContacts] = useState(() => readSavedContacts(storageKey));
   const [form, setForm] = useState({ name: "", phone: "" });
   const [errors, setErrors] = useState({});
-
-
   const [message, setMessage] = useState({ text: "", bad: false });
 
-  const storageKey = "emg_contacts_" + username;
-
-  useEffect(() => {
-    loadBeds();
-    loadMyContacts();
-  }, [username]);
-
   function showMessage(text, bad) {
-    setMessage({ text: text, bad: !!bad });
-    setTimeout(() => setMessage({ text: "", bad: false }), 2500); // 2.5 sec baad hata do
+    setMessage({ text, bad: !!bad });
+    setTimeout(() => setMessage({ text: "", bad: false }), 2500);
   }
 
- 
-  async function loadBeds() {
-    setLoading(true);
-    setError("");
-    try {
-      const data = await loadData("beds", true, HOSPITALS_SEED);
-      setHospitals(data);
-    } catch (e) {
-      setError("Could not load hospital beds. Please try again.");
+  const list = useMemo(() => {
+    const hospitals = hospitalsData || [];
+    const filtered = hospitals.filter((h) =>
+      h.name.toLowerCase().includes(search.toLowerCase())
+    );
+    if (sort === "high") {
+      return [...filtered].sort((a, b) => getAvailableBeds(b) - getAvailableBeds(a));
     }
-    setLoading(false);
-  }
-
-
-  let list = hospitals.filter((h) =>
-    h.name.toLowerCase().includes(search.toLowerCase())
-  );
-
-
-  function beds(h) {
-    return h.available !== undefined ? h.available : h.beds !== undefined ? h.beds : 0;
-  }
-  if (sort === "high") list = [...list].sort((a, b) => beds(b) - beds(a));
-  if (sort === "low") list = [...list].sort((a, b) => beds(a) - beds(b));
-
-  
-  function loadMyContacts() {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      setMyContacts(saved ? JSON.parse(saved) : []);
-    } catch (e) {
-      console.error(e);
+    if (sort === "low") {
+      return [...filtered].sort((a, b) => getAvailableBeds(a) - getAvailableBeds(b));
     }
-  }
+    return filtered;
+  }, [hospitalsData, search, sort]);
 
   function saveContacts(newList) {
     setMyContacts(newList);
@@ -178,7 +171,7 @@ export default function EmergencyPage({ username }) {
       {!loading && error === "" && (
         <div className="emg-hospitals-grid">
           {list.map((h) => {
-            const available = beds(h);
+            const available = getAvailableBeds(h);
             const total = h.total !== undefined ? h.total : h.totalBeds !== undefined ? h.totalBeds : 20;
             const pct = Math.round((available / total) * 100);
             const isLow = available <= 3;

@@ -1,6 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useMemo, useCallback } from "react";
 import PaymentModal from "./PaymentModal";
 import DeliveryCountdown from "./DeliveryCountdown";
+import MedCard from "./MedCard";
+import MedicineCart from "./MedicineCart";
 
 const MEDICINES = [
   { id: 1, name: "Paracetamol 500mg", price: 25, category: "Fever", tags: ["fever", "pain", "headache"] },
@@ -17,46 +19,13 @@ const MEDICINES = [
   { id: 12, name: "Crepe Bandage", price: 55, category: "First Aid", tags: ["sprain", "injury", "swelling"] },
 ];
 
-function MedCard({ med, qty, onAdd, onRemove }) {
-  return (
-    <div className="med-card">
-      <div className="med-card-cat">{med.category}</div>
-      <div className="med-card-name">{med.name}</div>
-      <div className="med-card-price">₹{med.price}</div>
-
-      <div className="med-card-action">
-        {qty === 0 ? (
-          <button
-            type="button"
-            onClick={() => onAdd(med.id)}
-            className="med-add-btn"
-          >
-            + Add to Cart
-          </button>
-        ) : (
-          <div className="med-qty-row">
-            <button
-              type="button"
-              onClick={() => onRemove(med.id)}
-              className="med-qty-btn"
-              aria-label={`Remove one ${med.name}`}
-            >
-              −
-            </button>
-            <span className="med-qty-val">{qty}</span>
-            <button
-              type="button"
-              onClick={() => onAdd(med.id)}
-              className="med-qty-btn"
-              aria-label={`Add one ${med.name}`}
-            >
-              +
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+function readSavedOrders(username) {
+  try {
+    const saved = localStorage.getItem(`medorders_${username}`);
+    return saved ? JSON.parse(saved) : [];
+  } catch {
+    return [];
+  }
 }
 
 export default function MedicinesPage({ username }) {
@@ -64,135 +33,97 @@ export default function MedicinesPage({ username }) {
   const [suggested, setSuggested] = useState([]);
   const [cart, setCart] = useState({});
   const [showPay, setShowPay] = useState(false);
-  const [orders, setOrders] = useState([]);
+  const [orders, setOrders] = useState(() => readSavedOrders(username));
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [sort, setSort] = useState("none");
 
-  useEffect(() => {
-    loadOrders();
-  }, [username]);
-
-  function loadOrders() {
-    try {
-      const saved = localStorage.getItem(`medorders_${username}`);
-      setOrders(saved ? JSON.parse(saved) : []);
-    } catch (e) {
-      console.error("Could not load orders:", e);
-      setOrders([]);
-    }
-  }
-
   function suggest() {
     const q = symptom.trim().toLowerCase();
-
     if (!q) {
       setSuggested([]);
       return;
     }
-
     setSuggested(
-      MEDICINES.filter((m) =>
-        m.tags.some((tag) => q.includes(tag) || tag.includes(q))
-      )
+      MEDICINES.filter((m) => m.tags.some((tag) => q.includes(tag) || tag.includes(q)))
     );
   }
 
-  function addToCart(id) {
-    setCart((current) => ({
-      ...current,
-      [id]: (current[id] || 0) + 1,
-    }));
-  }
+  const addToCart = useCallback((id) => {
+    setCart((current) => ({ ...current, [id]: (current[id] || 0) + 1 }));
+  }, []);
 
-  function removeFromCart(id) {
+  const removeFromCart = useCallback((id) => {
     setCart((current) => {
       const next = { ...current };
-
-      if (next[id] > 1) {
-        next[id] -= 1;
-      } else {
-        delete next[id];
-      }
-
+      if (next[id] > 1) next[id] -= 1;
+      else delete next[id];
       return next;
     });
-  }
+  }, []);
 
-  const cartItems = Object.entries(cart)
-    .map(([id, qty]) => {
-      const med = MEDICINES.find((item) => item.id === Number(id));
-      return med ? { ...med, qty } : null;
-    })
-    .filter(Boolean);
-
-  const total = cartItems.reduce(
-    (sum, item) => sum + item.price * item.qty,
-    0
+  const cartItems = useMemo(
+    () =>
+      Object.entries(cart)
+        .map(([id, qty]) => {
+          const med = MEDICINES.find((item) => item.id === Number(id));
+          return med ? { ...med, qty } : null;
+        })
+        .filter(Boolean),
+    [cart]
   );
 
-  const totalItems = cartItems.reduce(
-    (sum, item) => sum + item.qty,
-    0
+  const total = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.price * item.qty, 0),
+    [cartItems]
+  );
+
+  const totalItems = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.qty, 0),
+    [cartItems]
   );
 
   function onPaySuccess() {
-    const items = cartItems.map(({ id, name, price, qty }) => ({
-      id,
-      name,
-      price,
-      qty,
-    }));
-
     const order = {
       id: Date.now(),
-      items,
+      items: cartItems.map(({ id, name, price, qty }) => ({ id, name, price, qty })),
       total,
       placedAt: Date.now(),
       status: "Confirmed",
     };
 
     const newOrders = [order, ...orders];
-
     try {
-      localStorage.setItem(
-        `medorders_${username}`,
-        JSON.stringify(newOrders)
-      );
-
+      localStorage.setItem(`medorders_${username}`, JSON.stringify(newOrders));
       setOrders(newOrders);
       setCart({});
       setShowPay(false);
-    } catch (e) {
-      console.error("Could not save order:", e);
+    } catch {
       alert("Order could not be saved. Please try again.");
     }
   }
 
-  const categories = [
-    "All",
-    ...new Set(MEDICINES.map((med) => med.category)),
-  ];
-
-  let list = MEDICINES.filter(
-    (med) =>
-      med.name.toLowerCase().includes(search.toLowerCase()) &&
-      (category === "All" || med.category === category)
+  const categories = useMemo(
+    () => ["All", ...new Set(MEDICINES.map((med) => med.category))],
+    []
   );
 
-  if (sort === "low") {
-    list = [...list].sort((a, b) => a.price - b.price);
-  } else if (sort === "high") {
-    list = [...list].sort((a, b) => b.price - a.price);
-  }
+  const visibleMedicines = useMemo(() => {
+    let list = MEDICINES.filter(
+      (med) =>
+        med.name.toLowerCase().includes(search.toLowerCase()) &&
+        (category === "All" || med.category === category)
+    );
+    if (sort === "low") list = [...list].sort((a, b) => a.price - b.price);
+    else if (sort === "high") list = [...list].sort((a, b) => b.price - a.price);
+    return list;
+  }, [search, category, sort]);
 
   return (
     <div className="med-page">
       <h2 className="med-title">Medicine Store & Fast Pharmacy</h2>
-
       <p className="med-subtitle">
-        Tell us your symptoms for instant recommendations ·
-        🚚 5-minute express home delivery
+        Tell us your symptoms for instant recommendations · 🚚 5-minute express home delivery
       </p>
 
       <div className="med-search-row">
@@ -210,10 +141,7 @@ export default function MedicinesPage({ username }) {
 
       {suggested.length > 0 && (
         <div style={{ marginBottom: 28 }}>
-          <h3 className="med-section-title">
-            ✨ Recommended for Your Symptoms
-          </h3>
-
+          <h3 className="med-section-title">✨ Recommended for Your Symptoms</h3>
           <div className="med-grid">
             {suggested.map((med) => (
               <MedCard
@@ -228,9 +156,7 @@ export default function MedicinesPage({ username }) {
         </div>
       )}
 
-      <h3 className="med-section-title">
-        All Available Medicines ({list.length})
-      </h3>
+      <h3 className="med-section-title">All Available Medicines ({visibleMedicines.length})</h3>
 
       <div className="med-search-row">
         <input
@@ -239,36 +165,22 @@ export default function MedicinesPage({ username }) {
           placeholder="Search by medicine name..."
           className="med-search-input"
         />
-
-        <select
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className="med-filter-select"
-        >
+        <select value={category} onChange={(e) => setCategory(e.target.value)} className="med-filter-select">
           {categories.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
+            <option key={item} value={item}>{item}</option>
           ))}
         </select>
-
-        <select
-          value={sort}
-          onChange={(e) => setSort(e.target.value)}
-          className="med-filter-select"
-        >
+        <select value={sort} onChange={(e) => setSort(e.target.value)} className="med-filter-select">
           <option value="none">Sort: default</option>
           <option value="low">Price: low to high</option>
           <option value="high">Price: high to low</option>
         </select>
       </div>
 
-      {list.length === 0 && (
-        <p style={{ color: "#64748b" }}>No medicines found.</p>
-      )}
+      {visibleMedicines.length === 0 && <p style={{ color: "#64748b" }}>No medicines found.</p>}
 
       <div className="med-grid">
-        {list.map((med) => (
+        {visibleMedicines.map((med) => (
           <MedCard
             key={med.id}
             med={med}
@@ -279,91 +191,18 @@ export default function MedicinesPage({ username }) {
         ))}
       </div>
 
-      {/* Cart */}
-      <div className="med-cart-panel">
-        <h3 className="med-section-title">
-          🛒 Your Cart ({totalItems} items)
-        </h3>
-
-        {cartItems.length === 0 ? (
-          <p style={{ color: "#64748b" }}>
-            Your cart is empty. Add medicines to get started.
-          </p>
-        ) : (
-          <>
-            {cartItems.map((item) => (
-              <div
-                key={item.id}
-                className="med-cart-item"
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 12,
-                  flexWrap: "wrap",
-                  padding: "12px 0",
-                  borderBottom: "1px solid #e2e8f0",
-                }}
-              >
-                <div>
-                  <strong>{item.name}</strong>
-                  <div style={{ color: "#64748b", fontSize: 13 }}>
-                    ₹{item.price} × {item.qty} = ₹{item.price * item.qty}
-                  </div>
-                </div>
-
-                <div className="med-qty-row">
-                  <button
-                    type="button"
-                    className="med-qty-btn"
-                    onClick={() => removeFromCart(item.id)}
-                  >
-                    −
-                  </button>
-                  <span className="med-qty-val">{item.qty}</span>
-                  <button
-                    type="button"
-                    className="med-qty-btn"
-                    onClick={() => addToCart(item.id)}
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-            ))}
-
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 12,
-                flexWrap: "wrap",
-                marginTop: 18,
-              }}
-            >
-              <strong style={{ fontSize: 20 }}>
-                Total: ₹{total}
-              </strong>
-
-              <button
-                type="button"
-                onClick={() => setShowPay(true)}
-                className="med-checkout-btn"
-              >
-                Proceed to Payment · ₹{total} →
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+      <MedicineCart
+        cartItems={cartItems}
+        total={total}
+        totalItems={totalItems}
+        onAdd={addToCart}
+        onRemove={removeFromCart}
+        onCheckout={() => setShowPay(true)}
+      />
 
       {orders.length > 0 && (
         <div style={{ marginTop: 40 }}>
-          <h3 className="med-section-title">
-            📦 Your Recent Orders
-          </h3>
-
+          <h3 className="med-section-title">📦 Your Recent Orders</h3>
           <div className="med-orders-list">
             {orders.map((order, index) => (
               <div key={order.id || index} className="med-order-card">
@@ -372,18 +211,13 @@ export default function MedicinesPage({ username }) {
                     <div style={{ fontWeight: 700, fontSize: 15 }}>
                       Order #{orders.length - index} · ₹{order.total}
                     </div>
-
                     <div style={{ fontSize: 12, color: "#64748b" }}>
-                      {order.items
-                        ?.map((item) => `${item.name} (x${item.qty})`)
-                        .join(", ")}
+                      {order.items?.map((item) => `${item.name} (x${item.qty})`).join(", ")}
                     </div>
-
                     <div style={{ fontSize: 12, marginTop: 4 }}>
                       Status: {order.status || "Confirmed"}
                     </div>
                   </div>
-
                   <DeliveryCountdown placedAt={order.placedAt} />
                 </div>
               </div>
@@ -403,9 +237,3 @@ export default function MedicinesPage({ username }) {
     </div>
   );
 }
-
-
-
-
-
-

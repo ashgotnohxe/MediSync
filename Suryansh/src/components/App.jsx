@@ -1,141 +1,106 @@
-
-import { useState, useEffect } from "react";
-import {
-  Routes,
-  Route,
-  useNavigate,
-  useLocation,
-  Navigate
-} from "react-router-dom";
-
+import { useState, useEffect, lazy, Suspense } from "react";
+import { Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { selectTheme } from "../redux/slices/themeSlice";
 
 import Home from "./Home";
 import Auth from "./Auth";
 import Navbar from "./Navbar";
-import HistoryPage from "./HistoryPage";
-import DoctorsPage from "./DoctorsPage";
-import DoctorDetailsPage from "./DoctorDetailsPage";
-import AppointmentsPage from "./AppointmentsPage";
-import MedicinesPage from "./MedicinesPage";
-import EmergencyPage from "./EmergencyPage";
-import DoctorApp from "./DoctorApp";
-import DoctorBedsPage from "./DoctorBedsPage";
-import DoctorPatientsPage from "./DoctorPatientsPage";
-import NotFoundPage from "./NotFoundPage";
-
 import "../App.css";
 
-export default function App() {
-  const [username, setUsername] = useState(
-    () => localStorage.getItem("cb_session")
-  );
+// Route-level code splitting with React.lazy + Suspense
+const HistoryPage = lazy(() => import("./HistoryPage"));
+const DoctorsPage = lazy(() => import("./DoctorsPage"));
+const DoctorDetailsPage = lazy(() => import("./DoctorDetailsPage"));
+const AppointmentsPage = lazy(() => import("./AppointmentsPage"));
+const MedicinesPage = lazy(() => import("./MedicinesPage"));
+const EmergencyPage = lazy(() => import("./EmergencyPage"));
+const DoctorApp = lazy(() => import("./DoctorApp"));
+const DoctorBedsPage = lazy(() => import("./DoctorBedsPage"));
+const DoctorPatientsPage = lazy(() => import("./DoctorPatientsPage"));
+const NotFoundPage = lazy(() => import("./NotFoundPage"));
 
-  const [role, setRole] = useState(
-    () => localStorage.getItem("cb_role") || "patient"
-  );
+const ROUTE_MAP = {
+  History: "/history",
+  Doctors: "/doctors",
+  Appointments: "/appointments",
+  Medicines: "/medicines",
+  Emergency: "/emergency",
+  Beds: "/beds",
+  Patients: "/patients",
+  Home: "/",
+  Auth: "/auth",
+};
+
+function getActivePage(pathname) {
+  if (pathname === "/history" || pathname === "/dashboard") return "History";
+  if (pathname.startsWith("/doctors")) return "Doctors";
+  if (pathname.startsWith("/appointments")) return "Appointments";
+  if (pathname.startsWith("/medicines")) return "Medicines";
+  if (pathname === "/emergency") return "Emergency";
+  if (pathname === "/beds") return "Beds";
+  if (pathname === "/patients") return "Patients";
+  return "Home";
+}
+
+export default function App() {
+  const [username, setUsername] = useState(() => localStorage.getItem("cb_session"));
+  const [role, setRole] = useState(() => localStorage.getItem("cb_role") || "patient");
 
   const navigate = useNavigate();
   const location = useLocation();
-
   const theme = useSelector(selectTheme);
 
-  // Sync Redux theme with DOM
+  // Sync Redux theme with DOM attributes for CSS variables
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
-    document.body.className =
-      theme === "dark" ? "dark-theme" : "light-theme";
+    document.body.className = theme === "dark" ? "dark-theme" : "light-theme";
   }, [theme]);
 
-  // Determine active navigation page
-  const currentPath = location.pathname;
-  let activePage = "Home";
+  const activePage = getActivePage(location.pathname);
+  const isDoctorPortal = location.pathname.startsWith("/doctor-portal");
 
-  if (currentPath === "/history" || currentPath === "/dashboard") {
-    activePage = "History";
-  } else if (currentPath.startsWith("/doctors")) {
-    activePage = "Doctors";
-  } else if (currentPath.startsWith("/appointments")) {
-    activePage = "Appointments";
-  } else if (currentPath.startsWith("/medicines")) {
-    activePage = "Medicines";
-  } else if (currentPath === "/emergency") {
-    activePage = "Emergency";
-  } else if (currentPath === "/beds") {
-    activePage = "Beds";
-  } else if (currentPath === "/patients") {
-    activePage = "Patients";
-  }
-
-  // Login
   function handleLogin(uname, userRole) {
     const assignedRole = userRole === "doctor" ? "doctor" : "patient";
-
     localStorage.setItem("cb_session", uname);
     localStorage.setItem("cb_role", assignedRole);
 
     setUsername(uname);
     setRole(assignedRole);
-
-    if (assignedRole === "doctor") {
-      navigate("/doctor-portal");
-    } else {
-      navigate("/history");
-    }
+    navigate(assignedRole === "doctor" ? "/doctor-portal" : "/history");
   }
 
-  // Logout
   function handleLogout() {
     localStorage.removeItem("cb_session");
     localStorage.removeItem("cb_role");
-
     setUsername(null);
     setRole("patient");
-
     navigate("/");
   }
 
-  // Navigation
   function handleNavigate(pageName) {
     if (!username && pageName !== "Emergency" && pageName !== "Home") {
       navigate("/auth");
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
-
-    const routeMap = {
-      History: "/history",
-      Doctors: "/doctors",
-      Appointments: "/appointments",
-      Medicines: "/medicines",
-      Emergency: "/emergency",
-      Beds: "/beds",
-      Patients: "/patients",
-      Home: "/",
-      Auth: "/auth"
-    };
-
-    navigate(routeMap[pageName] || "/history");
-
+    navigate(ROUTE_MAP[pageName] || "/history");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  const protectedRoute = (element) =>
+    username ? element : <Navigate to="/auth" replace />;
+
   return (
     <div
-      className={`app-container ${
-        theme === "dark"
-          ? "dark-theme theme-dark"
-          : "light-theme theme-light"
-      }`}
+      className={`app-container ${theme === "dark" ? "dark-theme theme-dark" : "light-theme theme-light"}`}
       data-theme={theme}
     >
       {(username || location.pathname !== "/") &&
         location.pathname !== "/auth" &&
-        !location.pathname.startsWith("/doctor-portal") && (
+        !isDoctorPortal && (
           <Navbar
             username={username}
-            role={role}
             activePage={activePage}
             onNavigate={handleNavigate}
             onLogout={handleLogout}
@@ -143,154 +108,69 @@ export default function App() {
         )}
 
       <main className="app-main-content">
-        <Routes>
-
-          {/* Home */}
-          <Route
-            path="/"
-            element={
-              <Home
-                onGetStarted={() =>
-                  navigate(
-                    username
-                      ? role === "doctor"
-                        ? "/doctor-portal"
-                        : "/history"
-                      : "/auth"
-                  )
-                }
-              />
-            }
-          />
-
-          {/* Authentication */}
-          <Route
-            path="/auth"
-            element={
-              <Auth
-                onLogin={handleLogin}
-                onBack={() => navigate("/")}
-              />
-            }
-          />
-
-          {/* Emergency */}
-          <Route
-            path="/emergency"
-            element={
-              <EmergencyPage username={username || "guest"} />
-            }
-          />
-
-          {/* Dashboard */}
-          <Route
-            path="/dashboard"
-            element={
-              username
-                ? <HistoryPage username={username} />
-                : <Navigate to="/auth" replace />
-            }
-          />
-
-          {/* History */}
-          <Route
-            path="/history"
-            element={
-              username
-                ? <HistoryPage username={username} />
-                : <Navigate to="/auth" replace />
-            }
-          />
-
-          {/* Doctors */}
-          <Route
-            path="/doctors"
-            element={
-              username
-                ? <DoctorsPage username={username} />
-                : <Navigate to="/auth" replace />
-            }
-          />
-
-          <Route
-            path="/doctors/:id"
-            element={
-              username
-                ? <DoctorDetailsPage />
-                : <Navigate to="/auth" replace />
-            }
-          />
-
-          {/* Appointments */}
-          <Route
-            path="/appointments"
-            element={
-              username
-                ? <AppointmentsPage username={username} />
-                : <Navigate to="/auth" replace />
-            }
-          />
-
-          {/* Medicines */}
-          <Route
-            path="/medicines"
-            element={
-              username
-                ? <MedicinesPage username={username} />
-                : <Navigate to="/auth" replace />
-            }
-          />
-
-          {/* Doctor Beds */}
-          <Route
-            path="/beds"
-            element={
-              username
-                ? <DoctorBedsPage />
-                : <Navigate to="/auth" replace />
-            }
-          />
-
-          {/* Doctor Patients */}
-          <Route
-            path="/patients"
-            element={
-              username
-                ? <DoctorPatientsPage />
-                : <Navigate to="/auth" replace />
-            }
-          />
-
-          {/* Doctor Portal */}
-          <Route
-            path="/doctor-portal/*"
-            element={
-              !username ? (
-                <Navigate to="/auth" replace />
-              ) : role !== "doctor" ? (
-                <Navigate to="/history" replace />
-              ) : (
-                <DoctorApp
-                  doctorName={username}
-                  onLogout={handleLogout}
+        <Suspense fallback={<div className="doc-loading">Loading page...</div>}>
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <Home
+                  onGetStarted={() =>
+                    navigate(username ? (role === "doctor" ? "/doctor-portal" : "/history") : "/auth")
+                  }
                 />
-              )
-            }
-          />
-
-          {/* 404 */}
-          <Route
-            path="*"
-            element={<NotFoundPage />}
-          />
-
-        </Routes>
+              }
+            />
+            <Route
+              path="/auth"
+              element={<Auth onLogin={handleLogin} onBack={() => navigate("/")} />}
+            />
+            <Route
+              path="/emergency"
+              element={<EmergencyPage username={username || "guest"} />}
+            />
+            <Route
+              path="/dashboard"
+              element={protectedRoute(<HistoryPage key={username} username={username} />)}
+            />
+            <Route
+              path="/history"
+              element={protectedRoute(<HistoryPage key={username} username={username} />)}
+            />
+            <Route
+              path="/doctors"
+              element={protectedRoute(<DoctorsPage key={username} username={username} />)}
+            />
+            <Route path="/doctors/:id" element={protectedRoute(<DoctorDetailsPage />)} />
+            <Route
+              path="/appointments"
+              element={protectedRoute(<AppointmentsPage key={username} username={username} />)}
+            />
+            <Route
+              path="/medicines"
+              element={protectedRoute(<MedicinesPage key={username} username={username} />)}
+            />
+            <Route path="/beds" element={protectedRoute(<DoctorBedsPage />)} />
+            <Route path="/patients" element={protectedRoute(<DoctorPatientsPage />)} />
+            <Route
+              path="/doctor-portal/*"
+              element={
+                !username ? (
+                  <Navigate to="/auth" replace />
+                ) : role !== "doctor" ? (
+                  <Navigate to="/history" replace />
+                ) : (
+                  <DoctorApp doctorName={username} onLogout={handleLogout} />
+                )
+              }
+            />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
       </main>
 
-      {/* Emergency SOS */}
       {location.pathname !== "/emergency" &&
         location.pathname !== "/auth" &&
-        !location.pathname.startsWith("/doctor-portal") && (
+        !isDoctorPortal && (
           <button
             className="floating-sos-btn"
             onClick={() => navigate("/emergency")}

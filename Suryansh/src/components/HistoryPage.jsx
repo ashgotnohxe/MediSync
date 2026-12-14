@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useMemo } from "react";
 
 const tabs = [
   { id: "all", label: "All" },
@@ -8,44 +8,60 @@ const tabs = [
   { id: "sos", label: "SOS" },
 ];
 
-export default function HistoryPage({ username, displayName }) {
-  const [appts, setAppts] = useState([]);
-  const [orders, setOrders] = useState([]);
-  const [sos, setSos] = useState([]);
-  const [consults, setConsults] = useState([]);
+function readJson(key) {
+  const raw = localStorage.getItem(key);
+  return raw ? JSON.parse(raw) : [];
+}
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+function readAllHistory(username) {
+  return {
+    appts: readJson(`appts_${username}`),
+    orders: readJson(`medorders_${username}`),
+    sos: readJson(`sos_${username}`),
+    consults: localStorage.getItem(`consults_${username}`)
+      ? readJson(`consults_${username}`)
+      : readJson(`hist_${username}`),
+  };
+}
+
+export default function HistoryPage({ username, displayName }) {
+  const [initial] = useState(() => {
+    try {
+      return { data: readAllHistory(username), err: "" };
+    } catch {
+      return {
+        data: { appts: [], orders: [], sos: [], consults: [] },
+        err: "Could not load your history. Please try again.",
+      };
+    }
+  });
+
+  const [appts, setAppts] = useState(initial.data.appts);
+  const [orders, setOrders] = useState(initial.data.orders);
+  const [sos, setSos] = useState(initial.data.sos);
+  const [consults, setConsults] = useState(initial.data.consults);
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(initial.err);
   const [activeTab, setActiveTab] = useState("all");
   const [search, setSearch] = useState("");
   const [sortOrder, setSortOrder] = useState("newest");
-
-  useEffect(() => {
-    loadAll();
-  }, [username]);
 
   function loadAll() {
     setLoading(true);
     setError("");
     setTimeout(() => {
       try {
-        const a = localStorage.getItem(`appts_${username}`);
-        setAppts(a ? JSON.parse(a) : []);
-
-        const o = localStorage.getItem(`medorders_${username}`);
-        setOrders(o ? JSON.parse(o) : []);
-
-        const s = localStorage.getItem(`sos_${username}`);
-        setSos(s ? JSON.parse(s) : []);
-
-        const c = localStorage.getItem(`consults_${username}`) || localStorage.getItem(`hist_${username}`);
-        setConsults(c ? JSON.parse(c) : []);
-      } catch (e) {
-        console.error("Error loading history", e);
+        const next = readAllHistory(username);
+        setAppts(next.appts);
+        setOrders(next.orders);
+        setSos(next.sos);
+        setConsults(next.consults);
+      } catch {
         setError("Could not load your history. Please try again.");
       }
       setLoading(false);
-    }, 400);
+    }, 300);
   }
 
   // Delete (CRUD)
@@ -62,45 +78,52 @@ export default function HistoryPage({ username, displayName }) {
     src.set(updated);
   }
 
-  const historyItems = [
-    ...consults.map((c, i) => ({
-      type: "consult",
-      index: i,
-      title: `Consultation with ${c.doctor}`,
-      subtitle: `Prescription: ${c.medicine || "Consultation complete"} (${c.duration || "5:00"})`,
-      time: c.time || Date.now(),
-    })),
-    ...appts.map((a, i) => ({
-      type: "appointment",
-      index: i,
-      title: `Appointment with Dr. ${a.doctor}`,
-      subtitle: `Scheduled Slot: ${a.slot || a.time}`,
-      time: a.bookedAt || a.time || Date.now(),
-    })),
-    ...orders.map((o, i) => ({
-      type: "medicine",
-      index: i,
-      title: `Medicine Order · ${o.items ? o.items.length : 1} item(s)`,
-      subtitle: `Total: ₹${o.total}`,
-      time: o.placedAt || Date.now(),
-    })),
-    ...sos.map((s, i) => ({
-      type: "sos",
-      index: i,
-      title: s.type || "Accident / SOS Report",
-      subtitle: "Emergency alert sent to nearby hospitals",
-      time: s.time || Date.now(),
-    })),
-  ];
+  const historyItems = useMemo(
+    () => [
+      ...consults.map((c, i) => ({
+        type: "consult",
+        index: i,
+        title: `Consultation with ${c.doctor}`,
+        subtitle: `Prescription: ${c.medicine || "Consultation complete"} (${c.duration || "5:00"})`,
+        time: c.time || 0,
+      })),
+      ...appts.map((a, i) => ({
+        type: "appointment",
+        index: i,
+        title: `Appointment with Dr. ${a.doctor}`,
+        subtitle: `Scheduled Slot: ${a.slot || a.time}`,
+        time: a.bookedAt || a.time || 0,
+      })),
+      ...orders.map((o, i) => ({
+        type: "medicine",
+        index: i,
+        title: `Medicine Order · ${o.items ? o.items.length : 1} item(s)`,
+        subtitle: `Total: ₹${o.total}`,
+        time: o.placedAt || 0,
+      })),
+      ...sos.map((s, i) => ({
+        type: "sos",
+        index: i,
+        title: s.type || "Accident / SOS Report",
+        subtitle: "Emergency alert sent to nearby hospitals",
+        time: s.time || 0,
+      })),
+    ],
+    [consults, appts, orders, sos]
+  );
 
   // Tab filter -> Search -> Sort
-  const visibleItems = historyItems
-    .filter((item) => activeTab === "all" || item.type === activeTab)
-    .filter((item) => {
-      const q = search.trim().toLowerCase();
-      return q === "" || item.title.toLowerCase().includes(q) || item.subtitle.toLowerCase().includes(q);
-    })
-    .sort((a, b) => (sortOrder === "newest" ? b.time - a.time : a.time - b.time));
+  const visibleItems = useMemo(
+    () =>
+      historyItems
+        .filter((item) => activeTab === "all" || item.type === activeTab)
+        .filter((item) => {
+          const q = search.trim().toLowerCase();
+          return q === "" || item.title.toLowerCase().includes(q) || item.subtitle.toLowerCase().includes(q);
+        })
+        .sort((a, b) => (sortOrder === "newest" ? b.time - a.time : a.time - b.time)),
+    [historyItems, activeTab, search, sortOrder]
+  );
 
   return (
     <div className="hist-page">

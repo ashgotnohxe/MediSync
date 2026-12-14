@@ -1,8 +1,6 @@
-import React from "react";
 import { useTheme } from "../context/ThemeContext";
 
-
-export default function Navbar({ username, role, activePage, onNavigate, onLogout }) {
+export default function Navbar({ username, activePage, onNavigate, onLogout }) {
   const links = ["History", "Doctors", "Appointments", "Medicines", "Emergency"];
   const { theme, toggleTheme } = useTheme();
 
