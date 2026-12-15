@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { loadData, HOSPITALS_SEED } from "../mock-storage";
+import { getBeds } from "../services/hospitalService";
 import { useFetch } from "../hooks/useFetch";
 import "../App.css";
 
@@ -54,7 +54,7 @@ export default function EmergencyPage({ username }) {
     loading,
     error,
     refetch: loadBeds,
-  } = useFetch(() => loadData("beds", true, HOSPITALS_SEED), []);
+  } = useFetch(() => getBeds(), []);
 
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("none");
