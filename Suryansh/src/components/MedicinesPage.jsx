@@ -3,40 +3,44 @@ import PaymentModal from "./PaymentModal";
 import DeliveryCountdown from "./DeliveryCountdown";
 import MedCard from "./MedCard";
 import MedicineCart from "./MedicineCart";
-
-const MEDICINES = [
-  { id: 1, name: "Paracetamol 500mg", price: 25, category: "Fever", tags: ["fever", "pain", "headache"] },
-  { id: 2, name: "ORS Electrolyte Sachets", price: 20, category: "Dehydration", tags: ["dehydration", "diarrhea", "vomit", "weakness"] },
-  { id: 3, name: "Cetirizine 10mg", price: 30, category: "Allergy", tags: ["allergy", "itching", "cold", "sneeze"] },
-  { id: 4, name: "Antiseptic Spray", price: 85, category: "First Aid", tags: ["cut", "wound", "injury", "blood"] },
-  { id: 5, name: "Cough Syrup Herbal", price: 65, category: "Cold & Cough", tags: ["cough", "cold", "throat", "mucus"] },
-  { id: 6, name: "Digital Thermometer", price: 150, category: "First Aid", tags: ["fever", "temperature", "check"] },
-  { id: 7, name: "Ibuprofen 400mg", price: 35, category: "Pain Relief", tags: ["pain", "fever", "body ache", "joint"] },
-  { id: 8, name: "Antacid Tablets", price: 40, category: "Digestion", tags: ["acidity", "stomach ache", "gas", "heartburn"] },
-  { id: 9, name: "Multivitamin Immunity", price: 120, category: "Vitamins", tags: ["weakness", "fatigue", "energy"] },
-  { id: 10, name: "Vitamin C Chewable", price: 90, category: "Vitamins", tags: ["immunity", "cold", "skin"] },
-  { id: 11, name: "Band-Aid Pack (10x)", price: 45, category: "First Aid", tags: ["cut", "wound", "scrape"] },
-  { id: 12, name: "Crepe Bandage", price: 55, category: "First Aid", tags: ["sprain", "injury", "swelling"] },
-];
-
-function readSavedOrders(username) {
-  try {
-    const saved = localStorage.getItem(`medorders_${username}`);
-    return saved ? JSON.parse(saved) : [];
-  } catch {
-    return [];
-  }
-}
+import { useFetch } from "../hooks/useFetch";
+import { getMedicines, getOrders, createOrder } from "../services/medicineService";
 
 export default function MedicinesPage({ username }) {
   const [symptom, setSymptom] = useState("");
   const [suggested, setSuggested] = useState([]);
   const [cart, setCart] = useState({});
   const [showPay, setShowPay] = useState(false);
-  const [orders, setOrders] = useState(() => readSavedOrders(username));
+  const [orderError, setOrderError] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [sort, setSort] = useState("none");
+
+  // Fetch medicine catalog from JSON Server
+  const {
+    data: medicinesData,
+    loading: medicinesLoading,
+    error: medicinesError,
+    refetch: refetchMedicines,
+  } = useFetch(() => getMedicines(), []);
+
+  // Fetch patient's orders from JSON Server
+  const {
+    data: ordersData,
+    loading: ordersLoading,
+    error: ordersError,
+    refetch: refetchOrders,
+  } = useFetch(() => getOrders({ username }), [username]);
+
+  const medicines = useMemo(() => medicinesData || [], [medicinesData]);
+
+  const orders = useMemo(
+    () =>
+      [...(ordersData || [])].sort(
+        (a, b) => (b.placedAt || 0) - (a.placedAt || 0)
+      ),
+    [ordersData]
+  );
 
   function suggest() {
     const q = symptom.trim().toLowerCase();
@@ -45,7 +49,9 @@ export default function MedicinesPage({ username }) {
       return;
     }
     setSuggested(
-      MEDICINES.filter((m) => m.tags.some((tag) => q.includes(tag) || tag.includes(q)))
+      medicines.filter((m) =>
+        (m.tags || []).some((tag) => q.includes(tag) || tag.includes(q))
+      )
     );
   }
 
@@ -66,11 +72,11 @@ export default function MedicinesPage({ username }) {
     () =>
       Object.entries(cart)
         .map(([id, qty]) => {
-          const med = MEDICINES.find((item) => item.id === Number(id));
+          const med = medicines.find((item) => item.id === Number(id));
           return med ? { ...med, qty } : null;
         })
         .filter(Boolean),
-    [cart]
+    [cart, medicines]
   );
 
   const total = useMemo(
@@ -83,33 +89,33 @@ export default function MedicinesPage({ username }) {
     [cartItems]
   );
 
-  function onPaySuccess() {
-    const order = {
-      id: Date.now(),
+  async function onPaySuccess() {
+    setOrderError("");
+    const orderPayload = {
+      username,
       items: cartItems.map(({ id, name, price, qty }) => ({ id, name, price, qty })),
       total,
       placedAt: Date.now(),
       status: "Confirmed",
     };
 
-    const newOrders = [order, ...orders];
     try {
-      localStorage.setItem(`medorders_${username}`, JSON.stringify(newOrders));
-      setOrders(newOrders);
+      await createOrder(orderPayload);
       setCart({});
       setShowPay(false);
-    } catch {
-      alert("Order could not be saved. Please try again.");
+      refetchOrders();
+    } catch (err) {
+      setOrderError(err?.message || "Could not place order. Please try again.");
     }
   }
 
   const categories = useMemo(
-    () => ["All", ...new Set(MEDICINES.map((med) => med.category))],
-    []
+    () => ["All", ...new Set(medicines.map((med) => med.category))],
+    [medicines]
   );
 
   const visibleMedicines = useMemo(() => {
-    let list = MEDICINES.filter(
+    let list = medicines.filter(
       (med) =>
         med.name.toLowerCase().includes(search.toLowerCase()) &&
         (category === "All" || med.category === category)
@@ -117,7 +123,7 @@ export default function MedicinesPage({ username }) {
     if (sort === "low") list = [...list].sort((a, b) => a.price - b.price);
     else if (sort === "high") list = [...list].sort((a, b) => b.price - a.price);
     return list;
-  }, [search, category, sort]);
+  }, [medicines, search, category, sort]);
 
   return (
     <div className="med-page">
@@ -134,7 +140,7 @@ export default function MedicinesPage({ username }) {
           placeholder="Enter symptoms e.g. fever, headache, cold..."
           className="med-search-input"
         />
-        <button onClick={suggest} className="med-search-btn">
+        <button onClick={suggest} className="med-search-btn" disabled={medicinesLoading}>
           Suggest Medicines
         </button>
       </div>
@@ -177,19 +183,41 @@ export default function MedicinesPage({ username }) {
         </select>
       </div>
 
-      {visibleMedicines.length === 0 && <p style={{ color: "#64748b" }}>No medicines found.</p>}
+      {medicinesLoading && (
+        <p className="doc-loading">⏳ Loading medicines...</p>
+      )}
 
-      <div className="med-grid">
-        {visibleMedicines.map((med) => (
-          <MedCard
-            key={med.id}
-            med={med}
-            qty={cart[med.id] || 0}
-            onAdd={addToCart}
-            onRemove={removeFromCart}
-          />
-        ))}
-      </div>
+      {!medicinesLoading && medicinesError && (
+        <div style={{ padding: "24px", textAlign: "center" }}>
+          <p className="appt-error">{medicinesError}</p>
+          <button
+            type="button"
+            className="med-search-btn"
+            style={{ marginTop: 12 }}
+            onClick={refetchMedicines}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {!medicinesLoading && !medicinesError && visibleMedicines.length === 0 && (
+        <p style={{ color: "#64748b" }}>No medicines found.</p>
+      )}
+
+      {!medicinesLoading && !medicinesError && visibleMedicines.length > 0 && (
+        <div className="med-grid">
+          {visibleMedicines.map((med) => (
+            <MedCard
+              key={med.id}
+              med={med}
+              qty={cart[med.id] || 0}
+              onAdd={addToCart}
+              onRemove={removeFromCart}
+            />
+          ))}
+        </div>
+      )}
 
       <MedicineCart
         cartItems={cartItems}
@@ -197,12 +225,44 @@ export default function MedicinesPage({ username }) {
         totalItems={totalItems}
         onAdd={addToCart}
         onRemove={removeFromCart}
-        onCheckout={() => setShowPay(true)}
+        onCheckout={() => {
+          setOrderError("");
+          setShowPay(true);
+        }}
       />
 
-      {orders.length > 0 && (
-        <div style={{ marginTop: 40 }}>
-          <h3 className="med-section-title">📦 Your Recent Orders</h3>
+      {orderError && (
+        <div style={{ marginTop: 12 }}>
+          <p className="appt-error">{orderError}</p>
+        </div>
+      )}
+
+      <div style={{ marginTop: 40 }}>
+        <h3 className="med-section-title">📦 Your Recent Orders</h3>
+
+        {ordersLoading && (
+          <p className="doc-loading">⏳ Loading your recent orders...</p>
+        )}
+
+        {!ordersLoading && ordersError && (
+          <div style={{ padding: "20px", textAlign: "center" }}>
+            <p className="appt-error">{ordersError}</p>
+            <button
+              type="button"
+              className="med-search-btn"
+              style={{ marginTop: 12 }}
+              onClick={refetchOrders}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {!ordersLoading && !ordersError && orders.length === 0 && (
+          <p style={{ color: "#64748b" }}>No orders placed yet.</p>
+        )}
+
+        {!ordersLoading && !ordersError && orders.length > 0 && (
           <div className="med-orders-list">
             {orders.map((order, index) => (
               <div key={order.id || index} className="med-order-card">
@@ -223,16 +283,25 @@ export default function MedicinesPage({ username }) {
               </div>
             ))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {showPay && (
         <PaymentModal
           title="Medicine Order Checkout"
           amount={total}
-          onClose={() => setShowPay(false)}
+          onClose={() => {
+            setOrderError("");
+            setShowPay(false);
+          }}
           onSuccess={onPaySuccess}
         />
+      )}
+
+      {orderError && showPay && (
+        <div className="emg3-toast bad" style={{ zIndex: 1100 }} role="alert">
+          {orderError}
+        </div>
       )}
     </div>
   );
