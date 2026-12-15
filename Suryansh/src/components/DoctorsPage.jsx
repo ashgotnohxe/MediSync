@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { useFetch } from "../hooks/useFetch";
 import { useDebounce } from "../hooks/useDebounce";
 import { getDoctors } from "../services/doctorService";
+import DoctorCard from "./DoctorCard";
 import DoctorConsultModal from "./DoctorConsultModal";
 import DoctorProfileModal from "./DoctorProfileModal";
 
@@ -29,8 +30,8 @@ export default function DoctorsPage({ username }) {
 
   const debouncedSearch = useDebounce(search, 300);
 
-  // Fetch doctors from the REST API with filter, search, sort, and pagination
-  const { data, loading, error: loadError, refetch } = useFetch(() => {
+  // Build memoized query params so API requests only change when filters/page update
+  const queryParams = useMemo(() => {
     const params = { _page: page, _limit: PAGE_SIZE };
     if (filter !== "All") params.specialty = filter;
     if (debouncedSearch.trim()) params.q = debouncedSearch.trim();
@@ -46,10 +47,60 @@ export default function DoctorsPage({ username }) {
       params._order = "desc";
     }
 
-    return getDoctors(params);
+    return params;
   }, [page, filter, debouncedSearch, sortBy]);
 
-  const doctors = data || [];
+  // Fetch doctors from the REST API with filter, search, sort, and pagination
+  const { data, loading, error: loadError, refetch } = useFetch(
+    () => getDoctors(queryParams),
+    [queryParams]
+  );
+
+  const doctors = useMemo(() => data || [], [data]);
+
+  const handleSearchChange = useCallback((e) => {
+    setSearch(e.target.value);
+    setPage(1);
+  }, []);
+
+  const handleSortChange = useCallback((e) => {
+    setSortBy(e.target.value);
+    setPage(1);
+  }, []);
+
+  const handleFilterChange = useCallback((specialty) => {
+    setFilter(specialty);
+    setPage(1);
+  }, []);
+
+  const handlePrevPage = useCallback(() => {
+    setPage((p) => Math.max(1, p - 1));
+  }, []);
+
+  const handleNextPage = useCallback(() => {
+    setPage((p) => p + 1);
+  }, []);
+
+  const handleViewProfile = useCallback((doc) => {
+    setProfileDoctor(doc);
+  }, []);
+
+  const handleConsult = useCallback((doc) => {
+    setConsultDoctor(doc);
+  }, []);
+
+  const handleCloseConsult = useCallback(() => {
+    setConsultDoctor(null);
+  }, []);
+
+  const handleCloseProfile = useCallback(() => {
+    setProfileDoctor(null);
+  }, []);
+
+  const handleProfileConsult = useCallback((doc) => {
+    setProfileDoctor(null);
+    setConsultDoctor(doc);
+  }, []);
 
   // Active consultation flow replaces the directory view until closed
   if (consultDoctor) {
@@ -57,7 +108,7 @@ export default function DoctorsPage({ username }) {
       <DoctorConsultModal
         doctor={consultDoctor}
         username={username}
-        onClose={() => setConsultDoctor(null)}
+        onClose={handleCloseConsult}
       />
     );
   }
@@ -76,19 +127,13 @@ export default function DoctorsPage({ username }) {
           style={{ flex: 1, minWidth: "200px", marginBottom: 0 }}
           placeholder="🔍 Search doctor or specialty..."
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
+          onChange={handleSearchChange}
         />
         <select
           className="auth-input"
           style={{ width: "200px", marginBottom: 0 }}
           value={sortBy}
-          onChange={(e) => {
-            setSortBy(e.target.value);
-            setPage(1);
-          }}
+          onChange={handleSortChange}
         >
           <option value="default">Sort: Default</option>
           <option value="priceLow">Price: Low to High</option>
@@ -103,10 +148,7 @@ export default function DoctorsPage({ username }) {
           <button
             key={specialty}
             className={`doc-filter-pill ${filter === specialty ? "active" : ""}`}
-            onClick={() => {
-              setFilter(specialty);
-              setPage(1);
-            }}
+            onClick={() => handleFilterChange(specialty)}
           >
             {specialty}
           </button>
@@ -159,31 +201,12 @@ export default function DoctorsPage({ username }) {
       {!loading && !loadError && doctors.length > 0 && (
         <div className="doc-grid">
           {doctors.map((doc) => (
-            <div key={doc.id} className="doc-card">
-              <div className="doc-card-top">
-                <div className="doc-avatar">🧑‍⚕️</div>
-                <div>
-                  <h3 className="doc-name">{doc.name}</h3>
-                  <p className="doc-spec">{doc.specialty}</p>
-                  <p className="doc-exp">{doc.experience} exp · ⭐ {doc.rating}</p>
-                </div>
-              </div>
-              <div className="doc-card-bottom">
-                <span className="doc-price">₹{doc.price} / consult</span>
-                <div style={{ display: "flex", gap: "8px" }}>
-                  <button
-                    className="modal-cancel-btn"
-                    style={{ width: "auto", padding: "6px 14px", fontSize: "13px" }}
-                    onClick={() => setProfileDoctor(doc)}
-                  >
-                    Profile
-                  </button>
-                  <button className="doc-call-btn" onClick={() => setConsultDoctor(doc)}>
-                    Consult Now
-                  </button>
-                </div>
-              </div>
-            </div>
+            <DoctorCard
+              key={doc.id}
+              doctor={doc}
+              onViewProfile={handleViewProfile}
+              onConsult={handleConsult}
+            />
           ))}
         </div>
       )}
@@ -194,7 +217,7 @@ export default function DoctorsPage({ username }) {
           <button
             className="doc-filter-pill"
             disabled={page === 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            onClick={handlePrevPage}
             style={{ opacity: page === 1 ? 0.5 : 1, cursor: page === 1 ? "not-allowed" : "pointer" }}
           >
             ← Prev
@@ -203,7 +226,7 @@ export default function DoctorsPage({ username }) {
           <button
             className="doc-filter-pill"
             disabled={doctors.length < PAGE_SIZE}
-            onClick={() => setPage((p) => p + 1)}
+            onClick={handleNextPage}
             style={{ opacity: doctors.length < PAGE_SIZE ? 0.5 : 1, cursor: doctors.length < PAGE_SIZE ? "not-allowed" : "pointer" }}
           >
             Next →
@@ -213,11 +236,8 @@ export default function DoctorsPage({ username }) {
 
       <DoctorProfileModal
         doctor={profileDoctor}
-        onClose={() => setProfileDoctor(null)}
-        onConsult={(doc) => {
-          setProfileDoctor(null);
-          setConsultDoctor(doc);
-        }}
+        onClose={handleCloseProfile}
+        onConsult={handleProfileConsult}
       />
     </div>
   );
