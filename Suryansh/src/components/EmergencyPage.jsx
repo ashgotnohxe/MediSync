@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { getBeds } from "../services/hospitalService";
+import { createHistory } from "../services/historyService";
 import { useFetch } from "../hooks/useFetch";
 import "../App.css";
 
@@ -63,10 +64,41 @@ export default function EmergencyPage({ username }) {
   const [form, setForm] = useState({ name: "", phone: "" });
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState({ text: "", bad: false });
+  const [loggingSos, setLoggingSos] = useState(false);
+  const [sosError, setSosError] = useState("");
+  const [sosLogged, setSosLogged] = useState(false);
 
   function showMessage(text, bad) {
     setMessage({ text, bad: !!bad });
     setTimeout(() => setMessage({ text: "", bad: false }), 2500);
+  }
+
+  async function logSosEvent() {
+    if (loggingSos) return;
+    setLoggingSos(true);
+    setSosError("");
+    setSosLogged(false);
+
+    const payload = {
+      username,
+      type: "sos",
+      title: "Accident / SOS Report",
+      subtitle: "Emergency alert sent to nearby hospitals",
+      date: new Date().toLocaleDateString(),
+      time: Date.now(),
+    };
+
+    try {
+      await createHistory(payload);
+      setSosLogged(true);
+      showMessage("SOS event saved to your history");
+    } catch (err) {
+      const msg = err?.message || "Could not save SOS event. Please try again.";
+      setSosError(msg);
+      showMessage(msg, true);
+    } finally {
+      setLoggingSos(false);
+    }
   }
 
   const list = useMemo(() => {
@@ -130,6 +162,39 @@ export default function EmergencyPage({ username }) {
         <p className="emg-subheading">
           Emergency hotlines, real-time hospital bed status and your emergency contacts
         </p>
+      </div>
+
+      <div style={{ marginBottom: "28px" }}>
+        <button
+          type="button"
+          className="emg-sos-btn"
+          onClick={logSosEvent}
+          disabled={loggingSos}
+          style={loggingSos ? { opacity: 0.75, cursor: "wait" } : undefined}
+        >
+          <span className="emg-sos-icon">🆘</span>
+          <span className="emg-sos-text">
+            <span className="emg-sos-title">
+              {loggingSos ? "Logging SOS Event..." : "Log SOS Emergency Event"}
+            </span>
+            <span className="emg-sos-desc">
+              Records an SOS event in your MediSync history (for real emergencies, call 108 / 112 below)
+            </span>
+          </span>
+        </button>
+
+        {sosLogged && (
+          <div className="emg-confirm-box" role="status">
+            <span>✅</span>
+            <span>SOS event logged to your MediSync medical history.</span>
+          </div>
+        )}
+
+        {sosError && (
+          <p className="emg3-error-text" style={{ marginTop: "10px" }}>
+            {sosError}
+          </p>
+        )}
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
