@@ -1,5 +1,11 @@
 import { useState, useMemo } from "react";
-import { loadData, saveData, DOCTORS } from "../mock-storage";
+import { useFetch } from "../hooks/useFetch";
+import { getDoctors } from "../services/doctorService";
+import {
+  getAppointments,
+  createAppointment,
+  deleteAppointment,
+} from "../services/appointmentService";
 import AppointmentList from "./AppointmentList";
 
 const TIME_SLOTS = [
@@ -29,30 +35,45 @@ function chipStyle(active) {
   };
 }
 
-function readSavedAppts(username) {
-  try {
-    const saved = localStorage.getItem(`appts_${username}`);
-    return saved ? JSON.parse(saved) : [];
-  } catch {
-    return [];
-  }
-}
-
 export default function AppointmentsPage({ username }) {
-  const [selectedDoc, setSelectedDoc] = useState(DOCTORS[0].name);
+  const [selectedDoc, setSelectedDoc] = useState("");
   const [selectedSlot, setSelectedSlot] = useState(null);
-  const [myAppts, setMyAppts] = useState(() => readSavedAppts(username));
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const [docSearch, setDocSearch] = useState("");
   const [docSort, setDocSort] = useState("none");
   const [slotFilter, setSlotFilter] = useState("all");
 
-  const existingApptWithDoc = myAppts.find((a) => a.doctor === selectedDoc);
+  // Fetch doctors from JSON Server
+  const {
+    data: doctorsData,
+    loading: doctorsLoading,
+    error: doctorsError,
+    refetch: refetchDoctors,
+  } = useFetch(() => getDoctors(), []);
+
+  // Fetch logged-in user's appointments from JSON Server
+  const {
+    data: appointmentsData,
+    loading: appointmentsLoading,
+    error: appointmentsError,
+    refetch: refetchAppointments,
+  } = useFetch(() => getAppointments({ patient: username }), [username]);
+
+  const doctors = useMemo(() => doctorsData || [], [doctorsData]);
+  const myAppts = useMemo(() => appointmentsData || [], [appointmentsData]);
+
+  const activeDoc = selectedDoc || doctors[0]?.name || "";
+
+  const existingApptWithDoc = useMemo(
+    () => myAppts.find((a) => a.doctor === activeDoc),
+    [myAppts, activeDoc]
+  );
 
   const visibleDoctors = useMemo(() => {
-    let list = DOCTORS.filter((doc) =>
+    let list = doctors.filter((doc) =>
       doc.name.toLowerCase().includes(docSearch.toLowerCase())
     );
     if (docSort === "ratingHigh") {
@@ -61,7 +82,7 @@ export default function AppointmentsPage({ username }) {
       list = [...list].sort((a, b) => a.rating - b.rating);
     }
     return list;
-  }, [docSearch, docSort]);
+  }, [doctors, docSearch, docSort]);
 
   const visibleSlots = useMemo(
     () =>
@@ -75,12 +96,12 @@ export default function AppointmentsPage({ username }) {
   );
 
   async function confirm() {
-    if (!selectedSlot || existingApptWithDoc) return;
+    if (!activeDoc || !selectedSlot || existingApptWithDoc || submitting) return;
     setError("");
+    setSubmitting(true);
 
     const entry = {
-      id: Date.now(),
-      doctor: selectedDoc,
+      doctor: activeDoc,
       slot: selectedSlot,
       time: selectedSlot,
       patient: username,
@@ -90,43 +111,32 @@ export default function AppointmentsPage({ username }) {
     };
 
     try {
-      const latestQueue = await loadData("queue", true, []);
-      await saveData("queue", [...latestQueue, entry], true);
-
-      const newMyAppts = [...myAppts, entry];
-      localStorage.setItem(`appts_${username}`, JSON.stringify(newMyAppts));
-
-      setMyAppts(newMyAppts);
+      await createAppointment(entry);
       setSelectedSlot(null);
       setConfirmed(true);
+      refetchAppointments();
       setTimeout(() => setConfirmed(false), 2500);
-    } catch {
-      setError("Could not confirm appointment. Please try again.");
+    } catch (err) {
+      setError(err?.message || "Could not confirm appointment. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
   async function cancelAppointment(doc) {
     const appointment = myAppts.find((a) => a.doctor === doc);
-    const newMyAppts = myAppts.filter((a) => a.doctor !== doc);
+    if (!appointment || submitting) return;
+    setError("");
+    setSubmitting(true);
 
     try {
-      localStorage.setItem(`appts_${username}`, JSON.stringify(newMyAppts));
-      setMyAppts(newMyAppts);
+      await deleteAppointment(appointment.id);
       setSelectedSlot(null);
-      setError("");
-
-      const latestQueue = await loadData("queue", true, []);
-      const newQueue = latestQueue.filter(
-        (a) =>
-          !(
-            a.doctor === doc &&
-            (a.patient === username || a.patientName === username) &&
-            (!appointment || a.id === appointment.id)
-          )
-      );
-      await saveData("queue", newQueue, true);
-    } catch {
-      setError("Appointment was removed locally, but the shared queue may not have updated.");
+      refetchAppointments();
+    } catch (err) {
+      setError(err?.message || "Could not cancel appointment. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -158,113 +168,161 @@ export default function AppointmentsPage({ username }) {
       </div>
 
       <p style={{ color: "#64748b", fontSize: 13, margin: "0 0 10px" }}>
-        Showing {visibleDoctors.length} of {DOCTORS.length} doctors
+        Showing {visibleDoctors.length} of {doctors.length} doctors
       </p>
 
-      {visibleDoctors.length === 0 && (
+      {doctorsLoading && (
+        <p className="doc-loading">⏳ Loading doctors...</p>
+      )}
+
+      {!doctorsLoading && doctorsError && (
+        <div style={{ padding: "24px", textAlign: "center" }}>
+          <p className="appt-error">{doctorsError}</p>
+          <button
+            type="button"
+            className="doc-call-btn"
+            style={{ marginTop: 12 }}
+            onClick={refetchDoctors}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {!doctorsLoading && !doctorsError && visibleDoctors.length === 0 && (
         <p style={{ color: "#64748b" }}>No doctor found. Try another name.</p>
       )}
 
-      <div className="appt-doctors">
-        {visibleDoctors.map((doc) => (
+      {!doctorsLoading && !doctorsError && visibleDoctors.length > 0 && (
+        <div className="appt-doctors">
+          {visibleDoctors.map((doc) => (
+            <button
+              type="button"
+              key={doc.id || doc.name}
+              onClick={() => {
+                setSelectedDoc(doc.name);
+                setSelectedSlot(null);
+                setError("");
+                setConfirmed(false);
+              }}
+              className={`appt-doc-btn ${activeDoc === doc.name ? "selected" : ""}`}
+            >
+              {doc.name} · ⭐ {doc.rating.toFixed(1)}
+              {myAppts.some((a) => a.doctor === doc.name) && " ✓"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!doctorsLoading && !doctorsError && activeDoc && (
+        <div className="appt-slot-box">
+          <p className="appt-slot-label">Available Slots for Tomorrow</p>
+
+          {existingApptWithDoc ? (
+            <>
+              <div className="appt-existing-box">
+                <div className="appt-existing-info">
+                  <span className="appt-existing-icon">📅</span>
+                  <div>
+                    <p className="appt-existing-title">You already have a slot with {activeDoc}</p>
+                    <p className="appt-existing-slot">{existingApptWithDoc.slot || existingApptWithDoc.time}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="appt-cancel-btn"
+                  disabled={submitting}
+                  onClick={() => cancelAppointment(activeDoc)}
+                >
+                  {submitting ? "Cancelling..." : "Cancel Appointment"}
+                </button>
+              </div>
+              {error && <p className="appt-error" style={{ marginTop: 12 }}>{error}</p>}
+            </>
+          ) : (
+            <>
+              {confirmed && (
+                <p className="appt-success" style={{ marginBottom: 12 }}>
+                  ✅ Appointment confirmed with {activeDoc}!
+                </p>
+              )}
+
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+                {[
+                  ["all", "All slots"],
+                  ["am", "Morning (AM)"],
+                  ["pm", "Afternoon (PM)"],
+                ].map(([key, label]) => (
+                  <button
+                    type="button"
+                    key={key}
+                    style={chipStyle(slotFilter === key)}
+                    onClick={() => {
+                      setSlotFilter(key);
+                      setSelectedSlot(null);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="appt-slots">
+                {visibleSlots.map((slot) => (
+                  <button
+                    type="button"
+                    key={slot}
+                    onClick={() => {
+                      setSelectedSlot(slot);
+                      setError("");
+                    }}
+                    className={`appt-slot-btn ${selectedSlot === slot ? "selected" : ""}`}
+                  >
+                    {slot}
+                  </button>
+                ))}
+              </div>
+
+              {error && <p className="appt-error">{error}</p>}
+
+              <button
+                type="button"
+                disabled={!selectedSlot || submitting}
+                onClick={confirm}
+                className={`appt-confirm-btn ${selectedSlot ? "enabled" : ""}`}
+              >
+                {submitting
+                  ? "Confirming..."
+                  : selectedSlot
+                    ? `Confirm Slot (${selectedSlot}) with ${activeDoc}`
+                    : "Select a time slot above"}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {appointmentsLoading && (
+        <p className="doc-loading">⏳ Loading your scheduled appointments...</p>
+      )}
+
+      {!appointmentsLoading && appointmentsError && (
+        <div style={{ padding: "20px", textAlign: "center" }}>
+          <p className="appt-error">{appointmentsError}</p>
           <button
             type="button"
-            key={doc.name}
-            onClick={() => {
-              setSelectedDoc(doc.name);
-              setSelectedSlot(null);
-              setError("");
-              setConfirmed(false);
-            }}
-            className={`appt-doc-btn ${selectedDoc === doc.name ? "selected" : ""}`}
+            className="doc-call-btn"
+            style={{ marginTop: 12 }}
+            onClick={refetchAppointments}
           >
-            {doc.name} · ⭐ {doc.rating.toFixed(1)}
-            {myAppts.some((a) => a.doctor === doc.name) && " ✓"}
+            Retry
           </button>
-        ))}
-      </div>
+        </div>
+      )}
 
-      <div className="appt-slot-box">
-        <p className="appt-slot-label">Available Slots for Tomorrow</p>
-
-        {existingApptWithDoc ? (
-          <div className="appt-existing-box">
-            <div className="appt-existing-info">
-              <span className="appt-existing-icon">📅</span>
-              <div>
-                <p className="appt-existing-title">You already have a slot with {selectedDoc}</p>
-                <p className="appt-existing-slot">{existingApptWithDoc.slot || existingApptWithDoc.time}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="appt-cancel-btn"
-              onClick={() => cancelAppointment(selectedDoc)}
-            >
-              Cancel Appointment
-            </button>
-          </div>
-        ) : (
-          <>
-            {confirmed && (
-              <p className="appt-success" style={{ marginBottom: 12 }}>
-                ✅ Appointment confirmed with {selectedDoc}!
-              </p>
-            )}
-
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-              {[
-                ["all", "All slots"],
-                ["am", "Morning (AM)"],
-                ["pm", "Afternoon (PM)"],
-              ].map(([key, label]) => (
-                <button
-                  type="button"
-                  key={key}
-                  style={chipStyle(slotFilter === key)}
-                  onClick={() => {
-                    setSlotFilter(key);
-                    setSelectedSlot(null);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="appt-slots">
-              {visibleSlots.map((slot) => (
-                <button
-                  type="button"
-                  key={slot}
-                  onClick={() => {
-                    setSelectedSlot(slot);
-                    setError("");
-                  }}
-                  className={`appt-slot-btn ${selectedSlot === slot ? "selected" : ""}`}
-                >
-                  {slot}
-                </button>
-              ))}
-            </div>
-
-            {error && <p className="appt-error">{error}</p>}
-
-            <button
-              type="button"
-              disabled={!selectedSlot}
-              onClick={confirm}
-              className={`appt-confirm-btn ${selectedSlot ? "enabled" : ""}`}
-            >
-              {selectedSlot
-                ? `Confirm Slot (${selectedSlot}) with ${selectedDoc}`
-                : "Select a time slot above"}
-            </button>
-          </>
-        )}
-      </div>
-
-      <AppointmentList appointments={myAppts} onCancel={cancelAppointment} />
+      {!appointmentsLoading && !appointmentsError && (
+        <AppointmentList appointments={myAppts} onCancel={cancelAppointment} />
+      )}
     </div>
   );
 }
