@@ -1,4 +1,8 @@
 import { useState, useMemo } from "react";
+import { useFetch } from "../hooks/useFetch";
+import { getHistory, deleteHistory } from "../services/historyService";
+import { getAppointments, deleteAppointment } from "../services/appointmentService";
+import { getOrders, deleteOrder } from "../services/medicineService";
 
 const tabs = [
   { id: "all", label: "All" },
@@ -8,109 +12,106 @@ const tabs = [
   { id: "sos", label: "SOS" },
 ];
 
-function readJson(key) {
-  const raw = localStorage.getItem(key);
-  return raw ? JSON.parse(raw) : [];
-}
-
-function readAllHistory(username) {
-  return {
-    appts: readJson(`appts_${username}`),
-    orders: readJson(`medorders_${username}`),
-    sos: readJson(`sos_${username}`),
-    consults: localStorage.getItem(`consults_${username}`)
-      ? readJson(`consults_${username}`)
-      : readJson(`hist_${username}`),
-  };
-}
-
 export default function HistoryPage({ username, displayName }) {
-  const [initial] = useState(() => {
-    try {
-      return { data: readAllHistory(username), err: "" };
-    } catch {
-      return {
-        data: { appts: [], orders: [], sos: [], consults: [] },
-        err: "Could not load your history. Please try again.",
-      };
-    }
-  });
-
-  const [appts, setAppts] = useState(initial.data.appts);
-  const [orders, setOrders] = useState(initial.data.orders);
-  const [sos, setSos] = useState(initial.data.sos);
-  const [consults, setConsults] = useState(initial.data.consults);
-
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(initial.err);
   const [activeTab, setActiveTab] = useState("all");
   const [search, setSearch] = useState("");
   const [sortOrder, setSortOrder] = useState("newest");
+  const [deleteError, setDeleteError] = useState("");
+  const [deletingKey, setDeletingKey] = useState(null);
 
-  function loadAll() {
-    setLoading(true);
-    setError("");
-    setTimeout(() => {
-      try {
-        const next = readAllHistory(username);
-        setAppts(next.appts);
-        setOrders(next.orders);
-        setSos(next.sos);
-        setConsults(next.consults);
-      } catch {
-        setError("Could not load your history. Please try again.");
-      }
-      setLoading(false);
-    }, 300);
-  }
-
-  // Delete (CRUD)
-  function deleteItem(item) {
-    const sources = {
-      consult: { key: "consults_", list: consults, set: setConsults },
-      appointment: { key: "appts_", list: appts, set: setAppts },
-      medicine: { key: "medorders_", list: orders, set: setOrders },
-      sos: { key: "sos_", list: sos, set: setSos },
+  // Fetch consultations/SOS history, appointments, and medicine orders from JSON Server
+  const {
+    data,
+    loading,
+    error,
+    refetch,
+  } = useFetch(async () => {
+    const [history, appts, orders] = await Promise.all([
+      getHistory(username),
+      getAppointments({ patient: username }),
+      getOrders({ username }),
+    ]);
+    return {
+      history: history || [],
+      appts: appts || [],
+      orders: orders || [],
     };
-    const src = sources[item.type];
-    const updated = src.list.filter((_, i) => i !== item.index);
-    localStorage.setItem(src.key + username, JSON.stringify(updated));
-    src.set(updated);
+  }, [username]);
+
+  function handleRefresh() {
+    setDeleteError("");
+    refetch();
   }
 
-  const historyItems = useMemo(
-    () => [
-      ...consults.map((c, i) => ({
+  // Delete record from its matching API endpoint and refresh the list
+  async function deleteItem(item) {
+    if (item.id == null || deletingKey) return;
+    const itemKey = `${item.type}-${item.id}`;
+    setDeleteError("");
+    setDeletingKey(itemKey);
+
+    try {
+      if (item.type === "consult" || item.type === "sos") {
+        await deleteHistory(item.id);
+      } else if (item.type === "appointment") {
+        await deleteAppointment(item.id);
+      } else if (item.type === "medicine") {
+        await deleteOrder(item.id);
+      }
+      refetch();
+    } catch (err) {
+      setDeleteError(err?.message || "Could not delete item. Please try again.");
+    } finally {
+      setDeletingKey(null);
+    }
+  }
+
+  const historyItems = useMemo(() => {
+    const history = data?.history || [];
+    const appts = data?.appts || [];
+    const orders = data?.orders || [];
+
+    const historyEntries = history.map((record) => {
+      if (record.type === "sos") {
+        return {
+          id: record.id,
+          type: "sos",
+          title: record.title || record.reason || "Accident / SOS Report",
+          subtitle: record.subtitle || "Emergency alert sent to nearby hospitals",
+          time: record.time || 0,
+        };
+      }
+
+      return {
+        id: record.id,
         type: "consult",
-        index: i,
-        title: `Consultation with ${c.doctor}`,
-        subtitle: `Prescription: ${c.medicine || "Consultation complete"} (${c.duration || "5:00"})`,
-        time: c.time || 0,
-      })),
-      ...appts.map((a, i) => ({
+        title: `Consultation with ${record.doctor}`,
+        subtitle: `Prescription: ${record.medicine || "Consultation complete"} (${record.duration || "5:00"})`,
+        time: record.time || 0,
+      };
+    });
+
+    const apptEntries = appts.map((a) => {
+      const doctorName = a.doctor?.startsWith("Dr.") ? a.doctor : `Dr. ${a.doctor}`;
+      return {
+        id: a.id,
         type: "appointment",
-        index: i,
-        title: `Appointment with Dr. ${a.doctor}`,
+        title: `Appointment with ${doctorName}`,
         subtitle: `Scheduled Slot: ${a.slot || a.time}`,
-        time: a.bookedAt || a.time || 0,
-      })),
-      ...orders.map((o, i) => ({
-        type: "medicine",
-        index: i,
-        title: `Medicine Order · ${o.items ? o.items.length : 1} item(s)`,
-        subtitle: `Total: ₹${o.total}`,
-        time: o.placedAt || 0,
-      })),
-      ...sos.map((s, i) => ({
-        type: "sos",
-        index: i,
-        title: s.type || "Accident / SOS Report",
-        subtitle: "Emergency alert sent to nearby hospitals",
-        time: s.time || 0,
-      })),
-    ],
-    [consults, appts, orders, sos]
-  );
+        time: a.bookedAt || (typeof a.time === "number" ? a.time : 0),
+      };
+    });
+
+    const orderEntries = orders.map((o) => ({
+      id: o.id,
+      type: "medicine",
+      title: `Medicine Order · ${o.items ? o.items.length : 1} item(s)`,
+      subtitle: `Total: ₹${o.total}`,
+      time: o.placedAt || 0,
+    }));
+
+    return [...historyEntries, ...apptEntries, ...orderEntries];
+  }, [data]);
 
   // Tab filter -> Search -> Sort
   const visibleItems = useMemo(
@@ -134,7 +135,7 @@ export default function HistoryPage({ username, displayName }) {
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
         <h3 className="hist-section-title" style={{ margin: 0 }}>Medical History</h3>
-        <button onClick={loadAll} className="hist-refresh-btn">
+        <button onClick={handleRefresh} className="hist-refresh-btn" disabled={loading}>
           🔄 Refresh
         </button>
       </div>
@@ -172,13 +173,15 @@ export default function HistoryPage({ username, displayName }) {
         </select>
       </div>
 
+      {deleteError && <p className="appt-error">{deleteError}</p>}
+
       {/* Loading / Error / Empty / List */}
       {loading ? (
         <p style={{ padding: "30px", textAlign: "center" }}>⏳ Loading history...</p>
       ) : error ? (
         <div style={{ padding: "30px", textAlign: "center" }}>
           <p className="appt-error">{error}</p>
-          <button onClick={loadAll} className="hist-refresh-btn">
+          <button onClick={handleRefresh} className="hist-refresh-btn">
             Retry
           </button>
         </div>
@@ -193,30 +196,36 @@ export default function HistoryPage({ username, displayName }) {
         </div>
       ) : (
         <div className="hist-list">
-          {visibleItems.map((item) => (
-            <div key={item.type + item.index} className={`hist-item hist-item-${item.type}`}>
-              <div>
-                <p className="hist-item-title">{item.title}</p>
-                <p className="hist-item-subtitle">{item.subtitle}</p>
+          {visibleItems.map((item, index) => {
+            const itemKey = `${item.type}-${item.id ?? index}`;
+            const isDeleting = deletingKey === itemKey;
+
+            return (
+              <div key={itemKey} className={`hist-item hist-item-${item.type}`}>
+                <div>
+                  <p className="hist-item-title">{item.title}</p>
+                  <p className="hist-item-subtitle">{item.subtitle}</p>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                  <span className="hist-item-time">
+                    {new Date(item.time).toLocaleDateString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </span>
+                  <button
+                    onClick={() => deleteItem(item)}
+                    disabled={isDeleting}
+                    style={{ border: "none", background: "transparent", cursor: isDeleting ? "wait" : "pointer", fontSize: "16px" }}
+                    title="Delete"
+                  >
+                    🗑️
+                  </button>
+                </div>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <span className="hist-item-time">
-                  {new Date(item.time).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
-                </span>
-                <button
-                  onClick={() => deleteItem(item)}
-                  style={{ border: "none", background: "transparent", cursor: "pointer", fontSize: "16px" }}
-                  title="Delete"
-                >
-                  🗑️
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
