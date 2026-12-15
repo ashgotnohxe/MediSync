@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import PaymentModal from "./PaymentModal";
+import { createHistory } from "../services/historyService";
 import {
   MEDICINE_BY_CATEGORY,
   getDoctorReply,
@@ -15,6 +16,8 @@ export default function DoctorConsultModal({ doctor, username, onClose }) {
   const [replyNumber, setReplyNumber] = useState(0);
   const [category, setCategory] = useState("general");
   const [callSeconds, setCallSeconds] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   // Increment consultation call timer every second while live
   useEffect(() => {
@@ -55,9 +58,15 @@ export default function DoctorConsultModal({ doctor, username, onClose }) {
     }, 600);
   }
 
-  function saveConsult(medicineOrdered) {
+  async function saveConsult(medicineOrdered) {
+    if (saving) return false;
+    setSaving(true);
+    setSaveError("");
+
     const med = MEDICINE_BY_CATEGORY[category];
-    const entry = {
+    const payload = {
+      username,
+      type: "consult",
       date: new Date().toLocaleDateString(),
       doctor: doctor.name,
       duration: formatCallTime(callSeconds),
@@ -66,10 +75,16 @@ export default function DoctorConsultModal({ doctor, username, onClose }) {
       medicineOrdered,
       time: Date.now(),
     };
-    const key = `consults_${username}`;
-    const saved = localStorage.getItem(key);
-    const list = saved ? JSON.parse(saved) : [];
-    localStorage.setItem(key, JSON.stringify([...list, entry]));
+
+    try {
+      await createHistory(payload);
+      return true;
+    } catch (err) {
+      setSaveError(err?.message || "Could not save consultation history. Please try again.");
+      return false;
+    } finally {
+      setSaving(false);
+    }
   }
 
   if (step === "pay") {
@@ -156,21 +171,32 @@ export default function DoctorConsultModal({ doctor, username, onClose }) {
             {med.price > 0 && <p style={{ fontWeight: 700, color: "#0284c7" }}>Price: ₹{med.price}</p>}
           </div>
 
+          {saveError && <p className="appt-error" style={{ marginTop: 12 }}>{saveError}</p>}
+
           <div style={{ display: "flex", gap: "10px", marginTop: "20px" }}>
             {med.price > 0 && (
-              <button className="modal-pay-btn" style={{ flex: 1 }} onClick={() => setStep("medpay")}>
+              <button
+                className="modal-pay-btn"
+                style={{ flex: 1 }}
+                disabled={saving}
+                onClick={() => {
+                  setSaveError("");
+                  setStep("medpay");
+                }}
+              >
                 Order Medicine (₹{med.price})
               </button>
             )}
             <button
               className="modal-cancel-btn"
               style={{ flex: 1 }}
-              onClick={() => {
-                saveConsult(false);
-                onClose();
+              disabled={saving}
+              onClick={async () => {
+                const saved = await saveConsult(false);
+                if (saved) onClose();
               }}
             >
-              Done / Close
+              {saving ? "Saving..." : "Done / Close"}
             </button>
           </div>
         </div>
@@ -180,15 +206,25 @@ export default function DoctorConsultModal({ doctor, username, onClose }) {
 
   if (step === "medpay") {
     return (
-      <PaymentModal
-        title={`Order Prescription — ${med.name}`}
-        amount={med.price}
-        onClose={() => setStep("prescription")}
-        onSuccess={() => {
-          saveConsult(true);
-          setStep("delivered");
-        }}
-      />
+      <>
+        <PaymentModal
+          title={`Order Prescription — ${med.name}`}
+          amount={med.price}
+          onClose={() => {
+            setSaveError("");
+            setStep("prescription");
+          }}
+          onSuccess={async () => {
+            const saved = await saveConsult(true);
+            if (saved) setStep("delivered");
+          }}
+        />
+        {saveError && (
+          <div className="emg3-toast bad" style={{ zIndex: 1100 }} role="alert">
+            {saveError}
+          </div>
+        )}
+      </>
     );
   }
 
