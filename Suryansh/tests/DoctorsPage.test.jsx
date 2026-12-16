@@ -86,4 +86,108 @@ describe('DoctorsPage API Tests', () => {
 
     expect(getDoctors).toHaveBeenCalledTimes(2)
   })
+
+  it('searches doctors and resets to page 1', async () => {
+    getDoctors.mockResolvedValue([
+      { id: 1, name: 'Dr. Ananya Rao', specialty: 'General Physician' },
+    ])
+
+    render(<DoctorsPage username="testuser" />)
+
+    await screen.findByText('Dr. Ananya Rao')
+
+    fireEvent.change(
+      screen.getByPlaceholderText('🔍 Search doctor or specialty...'),
+      { target: { value: 'Ananya' } }
+    )
+
+    await waitFor(() => {
+      expect(getDoctors).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: 'Ananya', _page: 1 })
+      )
+    })
+  })
+
+  it('sorts doctors by selected sort option', async () => {
+    getDoctors.mockResolvedValue([
+      { id: 1, name: 'Dr. Test Doctor', specialty: 'Cardiologist' },
+    ])
+
+    render(<DoctorsPage username="testuser" />)
+
+    await screen.findByText('Dr. Test Doctor')
+
+    fireEvent.change(screen.getByDisplayValue('Sort: Default'), {
+      target: { value: 'priceLow' },
+    })
+
+    await waitFor(() => {
+      expect(getDoctors).toHaveBeenLastCalledWith(
+        expect.objectContaining({ _sort: 'price', _order: 'asc', _page: 1 })
+      )
+    })
+
+    fireEvent.change(screen.getByDisplayValue('Price: Low to High'), {
+      target: { value: 'rating' },
+    })
+
+    await waitFor(() => {
+      expect(getDoctors).toHaveBeenLastCalledWith(
+        expect.objectContaining({ _sort: 'rating', _order: 'desc', _page: 1 })
+      )
+    })
+  })
+
+  it('paginates with Next and Prev buttons', async () => {
+    const pageOneDoctors = Array.from({ length: 6 }, (_, index) => ({
+      id: index + 1,
+      name: `Dr. Page One #${index + 1}`,
+      specialty: 'General Physician',
+    }))
+    const pageTwoDoctors = [
+      { id: 7, name: 'Dr. Page Two #7', specialty: 'Cardiologist' },
+    ]
+
+    getDoctors
+      .mockResolvedValueOnce(pageOneDoctors)
+      .mockResolvedValueOnce(pageTwoDoctors)
+      .mockResolvedValueOnce(pageOneDoctors)
+
+    render(<DoctorsPage username="testuser" />)
+
+    await screen.findByText('Dr. Page One #1')
+
+    const prevButton = screen.getByRole('button', { name: '← Prev' })
+    const nextButton = screen.getByRole('button', { name: 'Next →' })
+
+    expect(prevButton).toBeDisabled()
+    expect(nextButton).toBeEnabled()
+
+    fireEvent.click(nextButton)
+
+    await screen.findByText('Dr. Page Two #7')
+    expect(getDoctors).toHaveBeenLastCalledWith(
+      expect.objectContaining({ _page: 2, _limit: 6 })
+    )
+    expect(screen.getByText('Page 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '← Prev' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Next →' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: '← Prev' }))
+
+    await screen.findByText('Dr. Page One #1')
+    expect(getDoctors).toHaveBeenLastCalledWith(
+      expect.objectContaining({ _page: 1, _limit: 6 })
+    )
+  })
+
+  it('displays empty state when no doctors match', async () => {
+    getDoctors.mockResolvedValue([])
+
+    render(<DoctorsPage username="testuser" />)
+
+    expect(
+      await screen.findByText('No doctors found. Try a different search.')
+    ).toBeInTheDocument()
+  })
 })

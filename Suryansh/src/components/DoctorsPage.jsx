@@ -1,10 +1,11 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, lazy, Suspense } from "react";
 import { useFetch } from "../hooks/useFetch";
 import { useDebounce } from "../hooks/useDebounce";
 import { getDoctors } from "../services/doctorService";
 import DoctorCard from "./DoctorCard";
-import DoctorConsultModal from "./DoctorConsultModal";
-import DoctorProfileModal from "./DoctorProfileModal";
+
+const DoctorConsultModal = lazy(() => import("./DoctorConsultModal"));
+const DoctorProfileModal = lazy(() => import("./DoctorProfileModal"));
 
 const SPECIALTIES = [
   "All",
@@ -105,11 +106,13 @@ export default function DoctorsPage({ username }) {
   // Active consultation flow replaces the directory view until closed
   if (consultDoctor) {
     return (
-      <DoctorConsultModal
-        doctor={consultDoctor}
-        username={username}
-        onClose={handleCloseConsult}
-      />
+      <Suspense fallback={<div className="doc-loading">Loading consultation...</div>}>
+        <DoctorConsultModal
+          doctor={consultDoctor}
+          username={username}
+          onClose={handleCloseConsult}
+        />
+      </Suspense>
     );
   }
 
@@ -234,11 +237,15 @@ export default function DoctorsPage({ username }) {
         </div>
       )}
 
-      <DoctorProfileModal
-        doctor={profileDoctor}
-        onClose={handleCloseProfile}
-        onConsult={handleProfileConsult}
-      />
+      {profileDoctor && (
+        <Suspense fallback={null}>
+          <DoctorProfileModal
+            doctor={profileDoctor}
+            onClose={handleCloseProfile}
+            onConsult={handleProfileConsult}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
