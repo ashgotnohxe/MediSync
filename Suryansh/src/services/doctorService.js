@@ -12,21 +12,3 @@ export async function getDoctorById(id) {
   const response = await axiosClient.get(`/doctors/${id}`);
   return response.data;
 }
-
-// Add a new doctor.
-export async function createDoctor(data) {
-  const response = await axiosClient.post("/doctors", data);
-  return response.data;
-}
-
-// Update an existing doctor by ID.
-export async function updateDoctor(id, data) {
-  const response = await axiosClient.patch(`/doctors/${id}`, data);
-  return response.data;
-}
-
-// Delete a doctor by ID.
-export async function deleteDoctor(id) {
-  const response = await axiosClient.delete(`/doctors/${id}`);
-  return response.data;
-}

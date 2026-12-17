@@ -1,7 +1,7 @@
-import { useState, useMemo } from "react";
-import { getBeds } from "../services/hospitalService";
-import { createHistory } from "../services/historyService";
-import { useFetch } from "../hooks/useFetch";
+import { useState, useEffect } from "react";
+import { loadData, HOSPITALS_SEED } from "../mock-storage";
+import { useAuth } from "../context/AuthContext";
+import { createEmergency, getEmergencies } from "../services/hospitalService";
 import "../App.css";
 
 
@@ -30,90 +30,107 @@ function InputField({ label, name, value, onChange, error, placeholder }) {
   );
 }
 
-function readSavedContacts(storageKey) {
-  try {
-    const saved = localStorage.getItem(storageKey);
-    return saved ? JSON.parse(saved) : [];
-  } catch {
-    return [];
-  }
-}
-
-function getAvailableBeds(hospital) {
-  return hospital.available !== undefined
-    ? hospital.available
-    : hospital.beds !== undefined
-      ? hospital.beds
-      : 0;
-}
-
 export default function EmergencyPage({ username }) {
-  const storageKey = `emg_contacts_${username}`;
+  const { user } = useAuth();
+  const activeUsername = username || user?.username || "guest";
 
-  const {
-    data: hospitalsData,
-    loading,
-    error,
-    refetch: loadBeds,
-  } = useFetch(() => getBeds(), []);
-
+  // ----- Hospital beds ke states -----
+  const [hospitals, setHospitals] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("none");
 
-  const [myContacts, setMyContacts] = useState(() => readSavedContacts(storageKey));
+  const [myContacts, setMyContacts] = useState([]);
   const [form, setForm] = useState({ name: "", phone: "" });
   const [errors, setErrors] = useState({});
+
+  const [sosType, setSosType] = useState("Ambulance Dispatch");
+  const [sosDetails, setSosDetails] = useState("");
+  const [sosSubmitting, setSosSubmitting] = useState(false);
+  const [mySosList, setMySosList] = useState([]);
+
   const [message, setMessage] = useState({ text: "", bad: false });
-  const [loggingSos, setLoggingSos] = useState(false);
-  const [sosError, setSosError] = useState("");
-  const [sosLogged, setSosLogged] = useState(false);
+
+  const storageKey = "emg_contacts_" + activeUsername;
+
+  useEffect(() => {
+    loadBeds();
+    loadMyContacts();
+    loadMySos();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeUsername]);
+
+  async function loadMySos() {
+    try {
+      const data = await getEmergencies({ username: activeUsername });
+      setMySosList(Array.isArray(data) ? data : []);
+    } catch {
+      setMySosList([]);
+    }
+  }
+
+  async function submitSosRequest(e) {
+    e.preventDefault();
+    setSosSubmitting(true);
+    try {
+      const created = await createEmergency({
+        username: activeUsername,
+        emergencyType: sosType,
+        details: sosDetails.trim() || "Immediate emergency assistance requested",
+        hospital: hospitals[0]?.name || "City Care Hospital",
+        status: "Dispatched",
+        time: Date.now(),
+      });
+      setMySosList((prev) => [created, ...prev]);
+      setSosDetails("");
+      showMessage("SOS request dispatched! Recorded in History.");
+    } catch {
+      showMessage("Could not send SOS request. Check API server.", true);
+    } finally {
+      setSosSubmitting(false);
+    }
+  }
 
   function showMessage(text, bad) {
-    setMessage({ text, bad: !!bad });
-    setTimeout(() => setMessage({ text: "", bad: false }), 2500);
+    setMessage({ text: text, bad: !!bad });
+    setTimeout(() => setMessage({ text: "", bad: false }), 2500); // 2.5 sec baad hata do
   }
 
-  async function logSosEvent() {
-    if (loggingSos) return;
-    setLoggingSos(true);
-    setSosError("");
-    setSosLogged(false);
-
-    const payload = {
-      username,
-      type: "sos",
-      title: "Accident / SOS Report",
-      subtitle: "Emergency alert sent to nearby hospitals",
-      date: new Date().toLocaleDateString(),
-      time: Date.now(),
-    };
-
+ 
+  async function loadBeds() {
+    setLoading(true);
+    setError("");
     try {
-      await createHistory(payload);
-      setSosLogged(true);
-      showMessage("SOS event saved to your history");
-    } catch (err) {
-      const msg = err?.message || "Could not save SOS event. Please try again.";
-      setSosError(msg);
-      showMessage(msg, true);
-    } finally {
-      setLoggingSos(false);
+      const data = await loadData("beds", true, HOSPITALS_SEED);
+      setHospitals(data);
+    } catch {
+      setError("Could not load hospital beds. Please try again.");
     }
+    setLoading(false);
   }
 
-  const list = useMemo(() => {
-    const hospitals = hospitalsData || [];
-    const filtered = hospitals.filter((h) =>
-      h.name.toLowerCase().includes(search.toLowerCase())
-    );
-    if (sort === "high") {
-      return [...filtered].sort((a, b) => getAvailableBeds(b) - getAvailableBeds(a));
+
+  let list = hospitals.filter((h) =>
+    h.name.toLowerCase().includes(search.toLowerCase())
+  );
+
+
+  function beds(h) {
+    return h.available !== undefined ? h.available : h.beds !== undefined ? h.beds : 0;
+  }
+  if (sort === "high") list = [...list].sort((a, b) => beds(b) - beds(a));
+  if (sort === "low") list = [...list].sort((a, b) => beds(a) - beds(b));
+
+  
+  function loadMyContacts() {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      setMyContacts(saved ? JSON.parse(saved) : []);
+    } catch (e) {
+      console.error(e);
     }
-    if (sort === "low") {
-      return [...filtered].sort((a, b) => getAvailableBeds(a) - getAvailableBeds(b));
-    }
-    return filtered;
-  }, [hospitalsData, search, sort]);
+  }
 
   function saveContacts(newList) {
     setMyContacts(newList);
@@ -164,36 +181,42 @@ export default function EmergencyPage({ username }) {
         </p>
       </div>
 
-      <div style={{ marginBottom: "28px" }}>
-        <button
-          type="button"
-          className="emg-sos-btn"
-          onClick={logSosEvent}
-          disabled={loggingSos}
-          style={loggingSos ? { opacity: 0.75, cursor: "wait" } : undefined}
-        >
-          <span className="emg-sos-icon">🆘</span>
-          <span className="emg-sos-text">
-            <span className="emg-sos-title">
-              {loggingSos ? "Logging SOS Event..." : "Log SOS Emergency Event"}
-            </span>
-            <span className="emg-sos-desc">
-              Records an SOS event in your MediSync history (for real emergencies, call 108 / 112 below)
-            </span>
-          </span>
-        </button>
-
-        {sosLogged && (
-          <div className="emg-confirm-box" role="status">
-            <span>✅</span>
-            <span>SOS event logged to your MediSync medical history.</span>
+      <div className="emg3-card" style={{ marginBottom: "28px" }}>
+        <h4>🚨 Request Emergency / SOS Dispatch</h4>
+        <form className="emg3-form" onSubmit={submitSosRequest}>
+          <div className="emg3-field">
+            <label htmlFor="sos-type">Emergency Type</label>
+            <select
+              id="sos-type"
+              className="emg3-select"
+              value={sosType}
+              onChange={(e) => setSosType(e.target.value)}
+            >
+              <option value="Ambulance Dispatch">Ambulance Dispatch</option>
+              <option value="Cardiac Emergency">Cardiac Emergency</option>
+              <option value="Trauma / Accident">Trauma / Accident</option>
+              <option value="General Emergency">General Emergency</option>
+            </select>
           </div>
-        )}
-
-        {sosError && (
-          <p className="emg3-error-text" style={{ marginTop: "10px" }}>
-            {sosError}
-          </p>
+          <div className="emg3-field">
+            <label htmlFor="sos-details">Location / Details</label>
+            <input
+              id="sos-details"
+              className="emg3-input"
+              value={sosDetails}
+              onChange={(e) => setSosDetails(e.target.value)}
+              placeholder="e.g. Near Sector 14, chest pain / urgent pickup"
+            />
+          </div>
+          <button type="submit" className="emg3-btn emg3-btn-red" style={{ padding: "10px 18px" }} disabled={sosSubmitting}>
+            {sosSubmitting ? "Sending SOS..." : "Send SOS Alert"}
+          </button>
+        </form>
+        {mySosList.length > 0 && (
+          <div style={{ marginTop: "14px", fontSize: "13px", color: "#64748b" }}>
+            Latest SOS: <strong>{mySosList[0].emergencyType}</strong> · Status:{" "}
+            <strong>{mySosList[0].status}</strong>
+          </div>
         )}
       </div>
 
@@ -236,7 +259,7 @@ export default function EmergencyPage({ username }) {
       {!loading && error === "" && (
         <div className="emg-hospitals-grid">
           {list.map((h) => {
-            const available = getAvailableBeds(h);
+            const available = beds(h);
             const total = h.total !== undefined ? h.total : h.totalBeds !== undefined ? h.totalBeds : 20;
             const pct = Math.round((available / total) * 100);
             const isLow = available <= 3;

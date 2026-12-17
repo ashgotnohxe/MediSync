@@ -6,7 +6,6 @@ import {
   setTheme,
 } from "../redux/slices/themeSlice";
 
-// eslint-disable-next-line react-refresh/only-export-components
 export const ThemeContext = createContext(null);
 
 export function ThemeProvider({ children }) {
@@ -38,7 +37,6 @@ export function ThemeProvider({ children }) {
   );
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
 export function useTheme() {
   const context = useContext(ThemeContext);
 

@@ -1,6 +1,5 @@
 import { createContext, useContext, useState } from "react";
 
-// eslint-disable-next-line react-refresh/only-export-components
 export const UserContext = createContext(null);
 
 export function UserProvider({ children }) {
@@ -43,7 +42,6 @@ export function UserProvider({ children }) {
   );
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
 export function useUser() {
   const context = useContext(UserContext);
 

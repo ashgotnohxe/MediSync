@@ -1,31 +1,70 @@
+import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { DOCTORS } from "../mock-storage";
+import { getDoctorById } from "../services/doctorService";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import Card from "./common/Card";
 import Button from "./common/Button";
 
-// ==========================================================
-// VIVA TOPIC: React Router - Dynamic Routing & useParams()
-// - Route definition: <Route path="/doctors/:id" element={<DoctorDetailsPage />} />
-// - useParams(): React Router hook to read URL path parameter ':id'
-// - Link: Client-side navigation without full page reload
-// ==========================================================
-
 export default function DoctorDetailsPage() {
-  // 1. Read the dynamic route parameter ':id' from the URL
   const { id } = useParams();
+  const [doctor, setDoctor] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadCount, setReloadCount] = useState(0);
 
-  // Find doctor matching the id from URL
-  const doctor = DOCTORS.find((d) => String(d.id) === String(id)) || {
-    id: id,
-    name: `Dr. Specialist #${id}`,
-    specialty: "Consultant Physician",
-    experience: "10 yrs",
-    rating: 4.8
-  };
+  useEffect(() => {
+    let cancelled = false;
 
-  // Custom hook to set document title
-  useDocumentTitle(doctor.name);
+    async function fetchDoctor() {
+      setLoading(true);
+      setError("");
+      try {
+        const data = await getDoctorById(id);
+        if (!cancelled) {
+          setDoctor(data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || "Could not load doctor details.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchDoctor();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, reloadCount]);
+
+  useDocumentTitle(doctor ? doctor.name : "Doctor Details");
+
+  if (loading) {
+    return (
+      <div style={{ maxWidth: "700px", margin: "24px auto", padding: "0 16px" }}>
+        <p className="doc-loading">Loading doctor details...</p>
+      </div>
+    );
+  }
+
+  if (error || !doctor) {
+    return (
+      <div style={{ maxWidth: "700px", margin: "24px auto", padding: "0 16px", textAlign: "center" }}>
+        <p className="appt-error">{error || "Doctor not found."}</p>
+        <div style={{ display: "flex", gap: "10px", justifyContent: "center", marginTop: "12px" }}>
+          <Button variant="primary" onClick={() => setReloadCount((c) => c + 1)}>
+            Retry
+          </Button>
+          <Link to="/doctors">
+            <Button variant="secondary">Back to Doctors</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ maxWidth: "700px", margin: "24px auto", padding: "0 16px" }}>
@@ -42,9 +81,10 @@ export default function DoctorDetailsPage() {
         badge={`⭐ ${doctor.rating} / 5.0`}
       >
         <div style={{ margin: "16px 0", lineHeight: 1.8 }}>
-          <p><strong>Doctor ID:</strong> {id} (Read dynamically from URL via <code>useParams()</code>)</p>
+          <p><strong>Doctor ID:</strong> {doctor.id}</p>
           <p><strong>Department:</strong> {doctor.specialty}</p>
           <p><strong>Clinical Experience:</strong> {doctor.experience}</p>
+          <p><strong>Consultation Fee:</strong> ₹{doctor.price}</p>
           <p><strong>Consultation Days:</strong> Monday – Saturday</p>
           <p><strong>OPD Timings:</strong> 09:00 AM – 05:00 PM</p>
           <p><strong>Hospital Branch:</strong> MediSync Central Healthcare, Wing B</p>

@@ -5,6 +5,7 @@ import { Provider } from "react-redux";
 import { store } from "./redux/store.js";
 import { UserProvider } from "./context/UserContext.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
+import { AuthProvider } from "./context/AuthContext.jsx";
 import "./index.css";
 import App from "./components/App.jsx";
 
@@ -12,11 +13,13 @@ createRoot(document.getElementById("root")).render(
   <StrictMode>
     <Provider store={store}>
       <BrowserRouter>
-        <UserProvider>
-          <ThemeProvider>
-            <App />
-          </ThemeProvider>
-        </UserProvider>
+        <AuthProvider>
+          <UserProvider>
+            <ThemeProvider>
+              <App />
+            </ThemeProvider>
+          </UserProvider>
+        </AuthProvider>
       </BrowserRouter>
     </Provider>
   </StrictMode>

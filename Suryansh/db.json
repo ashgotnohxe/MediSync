@@ -505,6 +505,21 @@
       "total": 80,
       "placedAt": 1733740800000,
       "status": "Confirmed"
+    },
+    {
+      "username": "dapleen_kaurr",
+      "items": [
+        {
+          "id": 1797487860738,
+          "name": "Multivitamin Tablets",
+          "price": 90,
+          "qty": 1
+        }
+      ],
+      "total": 90,
+      "placedAt": 1797487860738,
+      "status": "Confirmed",
+      "id": 2
     }
   ],
   "hospitals": [
@@ -578,6 +593,19 @@
       "medicineDescription": "Reduces fever and body pain. Take one tablet twice a day after food.",
       "medicineOrdered": true,
       "time": 1733740800000
+    },
+    {
+      "username": "dapleen_kaurr",
+      "type": "consult",
+      "date": "12/17/2026",
+      "doctor": "Dr. Ananya Rao",
+      "duration": "00:02",
+      "medicine": "Multivitamin Tablets",
+      "medicineDescription": "Supports general recovery and immunity. Take one tablet daily.",
+      "medicineOrdered": true,
+      "status": "Completed",
+      "time": 1797487860738,
+      "id": 2
     }
   ],
   "patients": [
@@ -706,6 +734,17 @@
       "total": 25,
       "beds": 11,
       "totalBeds": 25
+    }
+  ],
+  "emergencies": [
+    {
+      "id": 1,
+      "username": "Rahul Verma",
+      "emergencyType": "Ambulance Dispatch",
+      "details": "Urgent pickup requested near Sector 14",
+      "hospital": "City Care Hospital",
+      "status": "Dispatched",
+      "time": 1733740800000
     }
   ]
 }
