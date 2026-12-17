@@ -1,171 +1,385 @@
-import { useState, useEffect } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
-import { loadData, saveData, QUEUE_SEED } from "../mock-storage";
+import { useState, useMemo } from "react";
+import { Routes, Route, Navigate, Link } from "react-router-dom";
+import { useFetch } from "../hooks/useFetch";
+import { getAppointments, updateAppointment, deleteAppointment } from "../services/appointmentService";
+import { getPatients } from "../services/patientService";
+import { getDoctors } from "../services/doctorService";
+import { getBeds, getEmergencies } from "../services/hospitalService";
+import { getOrders } from "../services/medicineService";
+import { getHistory } from "../services/historyService";
 import Layout from "./Layout";
+import DoctorAppointmentsPage from "./DoctorAppointmentsPage";
 import DoctorPatientsPage from "./DoctorPatientsPage";
 import DoctorBedsPage from "./DoctorBedsPage";
 import DoctorDirectoryPage from "./DoctorDirectoryPage";
+import DoctorMedicinesPage from "./DoctorMedicinesPage";
+import DoctorHistoryPage from "./DoctorHistoryPage";
 import RegisterPatientPage from "./RegisterPatientPage";
 
-function StatCard({ icon, value, label, accentClass }) {
-  return (
+function StatCard({ icon, value, label, accentClass, to }) {
+  const card = (
     <div className="doc-stat-card">
       <div className="doc-stat-icon">{icon}</div>
       <div className={`doc-stat-val ${accentClass}`}>{value}</div>
       <div className="doc-stat-label">{label}</div>
     </div>
   );
+
+  if (!to) return card;
+  return (
+    <Link to={to} style={{ textDecoration: "none", color: "inherit" }}>
+      {card}
+    </Link>
+  );
 }
 
-function QueueRow({ appt, onAction, actionLabel }) {
+function QueueRow({ appt, onComplete, onCancel, busy }) {
   const patientName = appt.patientName || appt.patient || "Patient";
   const time = appt.time || appt.slot || "Today";
 
   return (
-    <div className="doc-queue-row">
+    <div className="doc-queue-row" style={{ flexWrap: "wrap", gap: 10 }}>
       <div className="doc-queue-left">
         <div className="doc-queue-avatar">👤</div>
         <div>
-          <div className="doc-queue-name">{patientName}</div>
+          <div className="doc-queue-name">
+            {patientName}{" "}
+            <span style={{ fontWeight: 500, fontSize: 13, color: "var(--theme-text-muted)" }}>
+              · {appt.doctor}
+            </span>
+          </div>
           <div className="doc-queue-time">⏰ {time}</div>
         </div>
       </div>
-      {appt.status === "waiting" ? (
+
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        {appt.status === "waiting" ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onComplete(appt.id)}
+            className="doc-queue-action-btn"
+          >
+            {busy ? "Updating..." : "Complete Consult"}
+          </button>
+        ) : (
+          <span className="doc-queue-done-badge">✅ Completed</span>
+        )}
         <button
-          onClick={() => onAction(appt.id)}
-          className="doc-queue-action-btn"
+          type="button"
+          disabled={busy}
+          onClick={() => onCancel(appt.id)}
+          className="appt-cancel-btn-sm"
         >
-          {actionLabel}
+          Cancel
         </button>
-      ) : (
-        <span className="doc-queue-done-badge">
-          ✅ Completed
-        </span>
+      </div>
+    </div>
+  );
+}
+
+export function DoctorDashboard({ doctorName }) {
+  const [busyId, setBusyId] = useState(null);
+  const [actionError, setActionError] = useState("");
+
+  const { data, loading, error, refetch } = useFetch(async () => {
+    const [appointments, patients, doctors, beds, orders, history, emergencies] = await Promise.all([
+      getAppointments(),
+      getPatients(),
+      getDoctors(),
+      getBeds(),
+      getOrders(),
+      getHistory(),
+      getEmergencies().catch(() => []),
+    ]);
+
+    return {
+      appointments: appointments || [],
+      patients: patients || [],
+      doctors: doctors || [],
+      beds: beds || [],
+      orders: orders || [],
+      history: history || [],
+      emergencies: emergencies || [],
+    };
+  }, []);
+
+  const appointments = useMemo(() => data?.appointments || [], [data]);
+  const patients = useMemo(() => data?.patients || [], [data]);
+  const doctors = useMemo(() => data?.doctors || [], [data]);
+  const beds = useMemo(() => data?.beds || [], [data]);
+  const orders = useMemo(() => data?.orders || [], [data]);
+  const history = useMemo(() => data?.history || [], [data]);
+  const emergencies = useMemo(() => data?.emergencies || [], [data]);
+
+  const waiting = useMemo(
+    () => appointments.filter((a) => a.status === "waiting"),
+    [appointments]
+  );
+  const completedCount = appointments.length - waiting.length;
+  const freeBeds = beds.reduce((sum, b) => sum + Number(b.available ?? b.beds ?? 0), 0);
+  const totalBeds = beds.reduce((sum, b) => sum + Number(b.total ?? b.totalBeds ?? 0), 0);
+  const sosCount = useMemo(
+    () => emergencies.length + history.filter((h) => h.type === "sos").length,
+    [emergencies, history]
+  );
+
+  async function handleComplete(id) {
+    if (busyId !== null) return;
+    setBusyId(id);
+    setActionError("");
+    try {
+      await updateAppointment(id, { status: "done" });
+      refetch();
+    } catch (err) {
+      setActionError(err?.message || "Could not update appointment.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleCancel(id) {
+    if (busyId !== null) return;
+    setBusyId(id);
+    setActionError("");
+    try {
+      await deleteAppointment(id);
+      refetch();
+    } catch (err) {
+      setActionError(err?.message || "Could not cancel appointment.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div>
+      <div className="doc-profile-banner" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <div className="doc-profile-avatar">🩺</div>
+          <div>
+            <div className="doc-profile-name">{doctorName || "Dr. Staff"}</div>
+            <div className="doc-profile-spec">
+              Senior Consultant · MediSync Hospital Dashboard
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Link to="/doctor-portal/appointments" className="doc-queue-action-btn" style={{ textDecoration: "none" }}>
+            📅 Book Appt
+          </Link>
+          <Link to="/doctor-portal/register-patient" className="hist-refresh-btn" style={{ textDecoration: "none" }}>
+            + Register Patient
+          </Link>
+          <button type="button" className="hist-refresh-btn" onClick={refetch} disabled={loading}>
+            🔄 Refresh
+          </button>
+        </div>
+      </div>
+
+      {loading && <p className="doc-loading" role="status">⏳ Loading live hospital dashboard...</p>}
+
+      {!loading && error && (
+        <div className="empty-state" style={{ padding: 28 }}>
+          <p className="appt-error" role="alert">Could not load dashboard data. {error}</p>
+          <button type="button" className="doc-call-btn" style={{ marginTop: 12 }} onClick={refetch}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {!loading && !error && (
+        <>
+          <div className="doc-stats-grid">
+            <StatCard
+              icon="📅"
+              value={appointments.length}
+              label="Total Appts"
+              accentClass="text-blue"
+              to="/doctor-portal/appointments"
+            />
+            <StatCard
+              icon="⏳"
+              value={waiting.length}
+              label="Waiting in Queue"
+              accentClass="text-pink"
+              to="/doctor-portal/appointments"
+            />
+            <StatCard
+              icon="✅"
+              value={completedCount}
+              label="Completed"
+              accentClass="text-green"
+              to="/doctor-portal/appointments"
+            />
+            <StatCard
+              icon="👥"
+              value={patients.length}
+              label="Registered Patients"
+              accentClass="text-blue"
+              to="/doctor-portal/patients"
+            />
+            <StatCard
+              icon="🛏️"
+              value={`${freeBeds}/${totalBeds}`}
+              label="Beds Available"
+              accentClass="text-green"
+              to="/doctor-portal/beds"
+            />
+            <StatCard
+              icon="💊"
+              value={orders.length}
+              label={`Pharmacy Orders · ${sosCount} SOS`}
+              accentClass="text-pink"
+              to="/doctor-portal/medicines"
+            />
+          </div>
+
+          {actionError && <p className="appt-error" role="alert" style={{ marginBottom: 12 }}>{actionError}</p>}
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+            <h3 className="doc-section-heading" style={{ margin: 0 }}>
+              Next Patients in Queue ({waiting.length})
+            </h3>
+            <Link to="/doctor-portal/appointments" style={{ color: "#0284c7", fontWeight: 600, fontSize: 13, textDecoration: "none" }}>
+              Manage All Appointments →
+            </Link>
+          </div>
+
+          <div className="doc-queue-list" style={{ marginBottom: 28 }}>
+            {waiting.length === 0 ? (
+              <div className="doc-empty-queue">
+                No patients waiting in queue right now.
+              </div>
+            ) : (
+              waiting.slice(0, 4).map((appt) => (
+                <QueueRow
+                  key={appt.id}
+                  appt={appt}
+                  busy={busyId === appt.id}
+                  onComplete={handleComplete}
+                  onCancel={handleCancel}
+                />
+              ))
+            )}
+          </div>
+
+          <div className="doc-overview-grid">
+            <div className="emg3-card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                <h4 style={{ margin: 0 }}>👥 Patients ({patients.length})</h4>
+                <Link to="/doctor-portal/patients" style={{ color: "#0284c7", fontSize: 13, fontWeight: 600, textDecoration: "none" }}>
+                  View All →
+                </Link>
+              </div>
+              {patients.length === 0 ? (
+                <p className="emg3-muted">No patients registered.</p>
+              ) : (
+                patients.slice(0, 4).map((p) => (
+                  <div key={p.id} className="emg3-row">
+                    <div>
+                      <strong>{p.name}</strong>
+                      <small>Age {p.age || "—"} · {p.phone || "No phone"}</small>
+                    </div>
+                    <span className="badge sky-badge">{p.bloodGroup || "N/A"}</span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="emg3-card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                <h4 style={{ margin: 0 }}>🩺 Doctors Network ({doctors.length})</h4>
+                <Link to="/doctor-portal/directory" style={{ color: "#0284c7", fontSize: 13, fontWeight: 600, textDecoration: "none" }}>
+                  Directory →
+                </Link>
+              </div>
+              {doctors.slice(0, 4).map((doc) => (
+                <div key={doc.id} className="emg3-row">
+                  <div>
+                    <strong>{doc.name}</strong>
+                    <small>{doc.specialty} · {doc.experience}</small>
+                  </div>
+                  <span className="badge blue-badge">⭐ {doc.rating}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="emg3-card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                <h4 style={{ margin: 0 }}>🏥 Live Beds &amp; SOS ({sosCount})</h4>
+                <Link to="/doctor-portal/beds" style={{ color: "#0284c7", fontSize: 13, fontWeight: 600, textDecoration: "none" }}>
+                  Manage Beds →
+                </Link>
+              </div>
+              {beds.slice(0, 4).map((b) => {
+                const avail = Number(b.available ?? b.beds ?? 0);
+                const tot = Number(b.total ?? b.totalBeds ?? 0);
+                return (
+                  <div key={b.id} className="emg3-row">
+                    <div>
+                      <strong>{b.name}</strong>
+                      <small>{b.type || "Hospital Ward"}</small>
+                    </div>
+                    <span className={`badge ${avail <= 3 ? "red-badge" : "sky-badge"}`}>
+                      {avail} / {tot} free
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="emg3-card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                <h4 style={{ margin: 0 }}>📜 Orders &amp; Clinical Logs</h4>
+                <Link to="/doctor-portal/history" style={{ color: "#0284c7", fontSize: 13, fontWeight: 600, textDecoration: "none" }}>
+                  Full History →
+                </Link>
+              </div>
+              {orders.slice(0, 2).map((o) => (
+                <div key={`ord-${o.id}`} className="emg3-row">
+                  <div>
+                    <strong>💊 Order #{o.id} · {o.username}</strong>
+                    <small>₹{o.total} · {o.status || "Confirmed"}</small>
+                  </div>
+                  <Link to="/doctor-portal/medicines" style={{ color: "#0284c7", fontSize: 12, fontWeight: 600, textDecoration: "none" }}>
+                    Manage
+                  </Link>
+                </div>
+              ))}
+              {history.slice(0, 2).map((h) => (
+                <div key={`hist-${h.id}`} className="emg3-row">
+                  <div>
+                    <strong>{h.type === "sos" ? "🆘" : "🩺"} {h.username}</strong>
+                    <small>{h.type === "sos" ? h.title : `${h.doctor} · ${h.medicine}`}</small>
+                  </div>
+                  <span className="badge sky-badge">{h.type || "consult"}</span>
+                </div>
+              ))}
+              {orders.length === 0 && history.length === 0 && (
+                <p className="emg3-muted">No recent orders or clinical logs.</p>
+              )}
+            </div>
+          </div>
+        </>
       )}
     </div>
   );
 }
 
-export function DoctorDashboard({ queue, markDone, doctorName }) {
-  const total = queue.length;
-  const waiting = queue.filter((a) => a.status === "waiting");
-  const completed = total - waiting.length;
-  const nextInQueue = waiting.slice(0, 3);
-
-  return (
-    <div>
-      <div className="doc-profile-banner">
-        <div className="doc-profile-avatar">🩺</div>
-        <div>
-          <div className="doc-profile-name">{doctorName || "Dr. Staff"}</div>
-          <div className="doc-profile-spec">Senior Consultant · Hospital Staff Portal</div>
-        </div>
-      </div>
-
-      <div className="doc-stats-grid">
-        <StatCard icon="📅" value={total} label="Today's Appts" accentClass="text-blue" />
-        <StatCard icon="⏳" value={waiting.length} label="Waiting in Queue" accentClass="text-pink" />
-        <StatCard icon="👥" value={completed} label="Completed" accentClass="text-green" />
-      </div>
-
-      <h3 className="doc-section-heading">Next Patients in Queue</h3>
-      <div className="doc-queue-list">
-        {nextInQueue.length === 0 ? (
-          <div className="doc-empty-queue">
-            No patients waiting in queue right now.
-          </div>
-        ) : (
-          nextInQueue.map((a) => (
-            <QueueRow key={a.id} appt={a} onAction={markDone} actionLabel="Start Consult" />
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
-
-export function AppointmentsList({ queue, markDone }) {
-  return (
-    <div>
-      <h3 className="doc-section-heading">All Scheduled Queue Appointments ({queue.length})</h3>
-      <p style={{ color: "#64748b", marginBottom: "16px", fontSize: "14px" }}>
-        Live appointment bookings made by patients across all departments
-      </p>
-      <div className="doc-queue-list">
-        {queue.length === 0 ? (
-          <div className="doc-empty-queue">
-            No appointments booked in the queue yet.
-          </div>
-        ) : (
-          queue.map((a) => (
-            <QueueRow key={a.id} appt={a} onAction={markDone} actionLabel="Mark Done" />
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
-
 export default function DoctorApp({ doctorName, onLogout }) {
-  const [queue, setQueue] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  // Load shared appointment queue on mount
-  useEffect(() => {
-    async function loadQueueData() {
-      setLoading(true);
-      const data = await loadData("queue", true, QUEUE_SEED);
-      setQueue(data);
-      setLoading(false);
-    }
-    loadQueueData();
-  }, []);
-
-  async function markDone(id) {
-    const updated = queue.map((a) =>
-      a.id === id ? { ...a, status: "done" } : a
-    );
-    setQueue(updated);
-    await saveData("queue", updated, true);
-  }
-
   return (
     <Routes>
       <Route element={<Layout doctorName={doctorName} onLogout={onLogout} />}>
-        <Route
-          index
-          element={
-            loading ? (
-              <div className="doc-loading">
-                Loading live hospital queue...
-              </div>
-            ) : (
-              <DoctorDashboard
-                queue={queue}
-                markDone={markDone}
-                doctorName={doctorName}
-              />
-            )
-          }
-        />
-
-        <Route
-          path="appointments"
-          element={
-            loading ? (
-              <div className="doc-loading">
-                Loading live hospital queue...
-              </div>
-            ) : (
-              <AppointmentsList queue={queue} markDone={markDone} />
-            )
-          }
-        />
-
+        <Route index element={<DoctorDashboard doctorName={doctorName} />} />
+        <Route path="appointments" element={<DoctorAppointmentsPage doctorName={doctorName} />} />
         <Route path="patients" element={<DoctorPatientsPage />} />
         <Route path="beds" element={<DoctorBedsPage />} />
         <Route path="register-patient" element={<RegisterPatientPage />} />
         <Route path="directory" element={<DoctorDirectoryPage />} />
+        <Route path="medicines" element={<DoctorMedicinesPage />} />
+        <Route path="history" element={<DoctorHistoryPage doctorName={doctorName} />} />
         <Route path="*" element={<Navigate to="/doctor-portal" replace />} />
       </Route>
     </Routes>

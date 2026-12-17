@@ -35,3 +35,9 @@ export async function deleteEmergency(id) {
   const response = await axiosClient.delete(`/emergencies/${id}`);
   return response.data;
 }
+
+// Update a hospital record by ID.
+export async function updateHospital(id, data) {
+  const response = await axiosClient.patch(`/hospitals/${id}`, data);
+  return response.data;
+}
