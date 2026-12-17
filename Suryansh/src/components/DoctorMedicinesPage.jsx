@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, memo } from "react";
 import { useFetch } from "../hooks/useFetch";
 import { useDebounce } from "../hooks/useDebounce";
 import {
@@ -15,6 +15,111 @@ import { getPatients } from "../services/patientService";
 import DeliveryCountdown from "./DeliveryCountdown";
 
 const MEDS_PAGE_SIZE = 6;
+
+const DoctorMedCard = memo(function DoctorMedCard({
+  med,
+  qty,
+  isBusy,
+  onAdd,
+  onRemove,
+  onEdit,
+  onDelete,
+}) {
+  return (
+    <div className="med-card">
+      <div>
+        <div className="med-card-cat">{med.category}</div>
+        <div className="med-card-name">{med.name}</div>
+        <div className="med-card-price">₹{med.price}</div>
+        {med.tags?.length > 0 && (
+          <div style={{ fontSize: 11, color: "var(--theme-text-muted)", marginBottom: 10 }}>
+            {med.tags.join(", ")}
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: "grid", gap: 6 }}>
+        {qty > 0 ? (
+          <div className="med-qty-row">
+            <button type="button" className="med-qty-btn" onClick={() => onRemove(med.id)}>-</button>
+            <span className="med-qty-val">{qty}</span>
+            <button type="button" className="med-qty-btn" onClick={() => onAdd(med.id)}>+</button>
+          </div>
+        ) : (
+          <button type="button" className="med-add-btn" onClick={() => onAdd(med.id)}>
+            + Prescribe to Cart
+          </button>
+        )}
+
+        <div style={{ display: "flex", gap: 6 }}>
+          <button
+            type="button"
+            className="hist-refresh-btn"
+            style={{ flex: 1, fontSize: 12, padding: "4px 8px" }}
+            onClick={() => onEdit(med)}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            className="appt-cancel-btn-sm"
+            style={{ flex: 1 }}
+            disabled={isBusy}
+            onClick={() => onDelete(med)}
+          >
+            {isBusy ? "..." : "Delete"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+const DoctorOrderCard = memo(function DoctorOrderCard({
+  order,
+  isBusy,
+  onUpdateStatus,
+  onCancel,
+}) {
+  return (
+    <div className="med-order-card">
+      <div className="med-order-top" style={{ flexWrap: "wrap", gap: 12 }}>
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 15 }}>
+            {order.username || "Patient"} · Order #{order.id} · ₹{order.total}
+          </div>
+          <div style={{ fontSize: 12.5, color: "var(--theme-text-muted)", marginTop: 2 }}>
+            {(order.items || []).map((i) => `${i.name} (x${i.qty})`).join(", ")}
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          {order.placedAt && <DeliveryCountdown placedAt={order.placedAt} />}
+          <select
+            className="emg3-select"
+            style={{ padding: "6px 10px", fontSize: 12.5 }}
+            aria-label={`Order status for order ${order.id}`}
+            value={order.status || "Confirmed"}
+            disabled={isBusy}
+            onChange={(e) => onUpdateStatus(order, e.target.value)}
+          >
+            <option value="Confirmed">Confirmed</option>
+            <option value="Dispatched">Dispatched</option>
+            <option value="Delivered">Delivered</option>
+          </select>
+          <button
+            type="button"
+            className="appt-cancel-btn-sm"
+            disabled={isBusy}
+            onClick={() => onCancel(order)}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+});
 
 function MedicineDialog({ mode, medicine, onCancel, onSaved }) {
   const [name, setName] = useState(medicine?.name || "");
@@ -255,48 +360,61 @@ export default function DoctorMedicinesPage() {
     }
   }
 
-  async function handleDeleteMedicine(med) {
-    if (actionBusyId !== null) return;
-    setActionBusyId(`med-${med.id}`);
-    setActionError("");
-    try {
-      await deleteMedicine(med.id);
-      setFeedback(`Deleted ${med.name}.`);
-      refetchMedicines();
-    } catch (err) {
-      setActionError(err?.message || "Could not delete medicine.");
-    } finally {
-      setActionBusyId(null);
-    }
-  }
+  const handleEditMedicine = useCallback((med) => {
+    setMedDialog({ mode: "edit", medicine: med });
+  }, []);
 
-  async function handleUpdateOrderStatus(order, status) {
-    if (actionBusyId !== null) return;
-    setActionBusyId(`order-${order.id}`);
-    setActionError("");
-    try {
-      await updateOrder(order.id, { status });
-      refetchOrders();
-    } catch (err) {
-      setActionError(err?.message || "Could not update order status.");
-    } finally {
-      setActionBusyId(null);
-    }
-  }
+  const handleDeleteMedicine = useCallback(
+    async (med) => {
+      if (actionBusyId !== null) return;
+      setActionBusyId(`med-${med.id}`);
+      setActionError("");
+      try {
+        await deleteMedicine(med.id);
+        setFeedback(`Deleted ${med.name}.`);
+        refetchMedicines();
+      } catch (err) {
+        setActionError(err?.message || "Could not delete medicine.");
+      } finally {
+        setActionBusyId(null);
+      }
+    },
+    [actionBusyId, refetchMedicines]
+  );
 
-  async function handleCancelOrder(order) {
-    if (actionBusyId !== null) return;
-    setActionBusyId(`order-${order.id}`);
-    setActionError("");
-    try {
-      await deleteOrder(order.id);
-      refetchOrders();
-    } catch (err) {
-      setActionError(err?.message || "Could not cancel order.");
-    } finally {
-      setActionBusyId(null);
-    }
-  }
+  const handleUpdateOrderStatus = useCallback(
+    async (order, status) => {
+      if (actionBusyId !== null) return;
+      setActionBusyId(`order-${order.id}`);
+      setActionError("");
+      try {
+        await updateOrder(order.id, { status });
+        refetchOrders();
+      } catch (err) {
+        setActionError(err?.message || "Could not update order status.");
+      } finally {
+        setActionBusyId(null);
+      }
+    },
+    [actionBusyId, refetchOrders]
+  );
+
+  const handleCancelOrder = useCallback(
+    async (order) => {
+      if (actionBusyId !== null) return;
+      setActionBusyId(`order-${order.id}`);
+      setActionError("");
+      try {
+        await deleteOrder(order.id);
+        refetchOrders();
+      } catch (err) {
+        setActionError(err?.message || "Could not cancel order.");
+      } finally {
+        setActionBusyId(null);
+      }
+    },
+    [actionBusyId, refetchOrders]
+  );
 
   return (
     <div className="med-page">
@@ -375,58 +493,18 @@ export default function DoctorMedicinesPage() {
       {!medicinesLoading && !medicinesError && paginatedMedicines.length > 0 && (
         <>
           <div className="med-grid">
-            {paginatedMedicines.map((med) => {
-              const qty = cart[med.id] || 0;
-              const isBusy = actionBusyId === `med-${med.id}`;
-              return (
-                <div key={med.id} className="med-card">
-                  <div>
-                    <div className="med-card-cat">{med.category}</div>
-                    <div className="med-card-name">{med.name}</div>
-                    <div className="med-card-price">₹{med.price}</div>
-                    {med.tags?.length > 0 && (
-                      <div style={{ fontSize: 11, color: "var(--theme-text-muted)", marginBottom: 10 }}>
-                        {med.tags.join(", ")}
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ display: "grid", gap: 6 }}>
-                    {qty > 0 ? (
-                      <div className="med-qty-row">
-                        <button type="button" className="med-qty-btn" onClick={() => removeFromCart(med.id)}>-</button>
-                        <span className="med-qty-val">{qty}</span>
-                        <button type="button" className="med-qty-btn" onClick={() => addToCart(med.id)}>+</button>
-                      </div>
-                    ) : (
-                      <button type="button" className="med-add-btn" onClick={() => addToCart(med.id)}>
-                        + Prescribe to Cart
-                      </button>
-                    )}
-
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <button
-                        type="button"
-                        className="hist-refresh-btn"
-                        style={{ flex: 1, fontSize: 12, padding: "4px 8px" }}
-                        onClick={() => setMedDialog({ mode: "edit", medicine: med })}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="appt-cancel-btn-sm"
-                        style={{ flex: 1 }}
-                        disabled={isBusy}
-                        onClick={() => handleDeleteMedicine(med)}
-                      >
-                        {isBusy ? "..." : "Delete"}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            {paginatedMedicines.map((med) => (
+              <DoctorMedCard
+                key={med.id}
+                med={med}
+                qty={cart[med.id] || 0}
+                isBusy={actionBusyId === `med-${med.id}`}
+                onAdd={addToCart}
+                onRemove={removeFromCart}
+                onEdit={handleEditMedicine}
+                onDelete={handleDeleteMedicine}
+              />
+            ))}
           </div>
 
           {filteredMedicines.length > MEDS_PAGE_SIZE && (
@@ -533,47 +611,15 @@ export default function DoctorMedicinesPage() {
 
         {!ordersLoading && !ordersError && orders.length > 0 && (
           <div className="med-orders-list">
-            {orders.map((order) => {
-              const isBusy = actionBusyId === `order-${order.id}`;
-              return (
-                <div key={order.id} className="med-order-card">
-                  <div className="med-order-top" style={{ flexWrap: "wrap", gap: 12 }}>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 15 }}>
-                        {order.username || "Patient"} · Order #{order.id} · ₹{order.total}
-                      </div>
-                      <div style={{ fontSize: 12.5, color: "var(--theme-text-muted)", marginTop: 2 }}>
-                        {(order.items || []).map((i) => `${i.name} (x${i.qty})`).join(", ")}
-                      </div>
-                    </div>
-
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      {order.placedAt && <DeliveryCountdown placedAt={order.placedAt} />}
-                      <select
-                        className="emg3-select"
-                        style={{ padding: "6px 10px", fontSize: 12.5 }}
-                        aria-label={`Order status for order ${order.id}`}
-                        value={order.status || "Confirmed"}
-                        disabled={isBusy}
-                        onChange={(e) => handleUpdateOrderStatus(order, e.target.value)}
-                      >
-                        <option value="Confirmed">Confirmed</option>
-                        <option value="Dispatched">Dispatched</option>
-                        <option value="Delivered">Delivered</option>
-                      </select>
-                      <button
-                        type="button"
-                        className="appt-cancel-btn-sm"
-                        disabled={isBusy}
-                        onClick={() => handleCancelOrder(order)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            {orders.map((order) => (
+              <DoctorOrderCard
+                key={order.id}
+                order={order}
+                isBusy={actionBusyId === `order-${order.id}`}
+                onUpdateStatus={handleUpdateOrderStatus}
+                onCancel={handleCancelOrder}
+              />
+            ))}
           </div>
         )}
       </div>

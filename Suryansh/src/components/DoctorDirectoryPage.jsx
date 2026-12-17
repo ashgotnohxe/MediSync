@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, lazy, Suspense } from "react";
+import { useState, useMemo, useCallback, memo, lazy, Suspense } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDebounce } from "../hooks/useDebounce";
 import { useFetch } from "../hooks/useFetch";
@@ -10,6 +10,61 @@ import {
 } from "../utils/doctorPortalHelpers";
 
 const DoctorProfileModal = lazy(() => import("./DoctorProfileModal"));
+
+const DoctorDirectoryCard = memo(function DoctorDirectoryCard({
+  doctor,
+  onViewProfile,
+  onBook,
+}) {
+  return (
+    <div className="doc-card">
+      <div className="doc-card-top">
+        <div className="doc-avatar" aria-hidden="true">🧑‍⚕️</div>
+        <div>
+          <h3 className="doc-name">{doctor.name}</h3>
+          <p className="doc-spec">{doctor.specialty}</p>
+          <p className="doc-exp">{doctor.experience} exp · ⭐ {doctor.rating}</p>
+        </div>
+      </div>
+      <div className="doc-card-bottom">
+        <span className="doc-price">
+          {doctor.price != null ? `₹${doctor.price} / consult` : "OPD Consult"}
+        </span>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="modal-cancel-btn"
+            style={{ width: "auto", padding: "6px 12px", fontSize: "12.5px" }}
+            onClick={() => onViewProfile(doctor)}
+          >
+            Profile
+          </button>
+          <Link
+            to={`/doctors/${doctor.id}`}
+            className="modal-cancel-btn"
+            style={{
+              width: "auto",
+              padding: "6px 12px",
+              fontSize: "12.5px",
+              textDecoration: "none",
+              display: "inline-flex",
+              alignItems: "center",
+            }}
+          >
+            Details
+          </Link>
+          <button
+            type="button"
+            className="doc-call-btn"
+            onClick={() => onBook(doctor)}
+          >
+            Book Appt
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+});
 
 export default function DoctorDirectoryPage() {
   const navigate = useNavigate();
@@ -53,6 +108,14 @@ export default function DoctorDirectoryPage() {
   const handleFilterChange = useCallback((specialty) => {
     setFilter(specialty);
     setPage(1);
+  }, []);
+
+  const handleViewProfile = useCallback((doctor) => {
+    setProfileDoctor(doctor);
+  }, []);
+
+  const handleCloseProfile = useCallback(() => {
+    setProfileDoctor(null);
   }, []);
 
   const handleBookForDoctor = useCallback(
@@ -161,45 +224,12 @@ export default function DoctorDirectoryPage() {
       {!loading && !error && doctors.length > 0 && (
         <div className="doc-grid">
           {doctors.map((doctor) => (
-            <div key={doctor.id} className="doc-card">
-              <div className="doc-card-top">
-                <div className="doc-avatar" aria-hidden="true">🧑‍⚕️</div>
-                <div>
-                  <h3 className="doc-name">{doctor.name}</h3>
-                  <p className="doc-spec">{doctor.specialty}</p>
-                  <p className="doc-exp">{doctor.experience} exp · ⭐ {doctor.rating}</p>
-                </div>
-              </div>
-              <div className="doc-card-bottom">
-                <span className="doc-price">
-                  {doctor.price != null ? `₹${doctor.price} / consult` : "OPD Consult"}
-                </span>
-                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    className="modal-cancel-btn"
-                    style={{ width: "auto", padding: "6px 12px", fontSize: "12.5px" }}
-                    onClick={() => setProfileDoctor(doctor)}
-                  >
-                    Profile
-                  </button>
-                  <Link
-                    to={`/doctors/${doctor.id}`}
-                    className="modal-cancel-btn"
-                    style={{ width: "auto", padding: "6px 12px", fontSize: "12.5px", textDecoration: "none", display: "inline-flex", alignItems: "center" }}
-                  >
-                    Details
-                  </Link>
-                  <button
-                    type="button"
-                    className="doc-call-btn"
-                    onClick={() => handleBookForDoctor(doctor)}
-                  >
-                    Book Appt
-                  </button>
-                </div>
-              </div>
-            </div>
+            <DoctorDirectoryCard
+              key={doctor.id}
+              doctor={doctor}
+              onViewProfile={handleViewProfile}
+              onBook={handleBookForDoctor}
+            />
           ))}
         </div>
       )}
@@ -236,7 +266,7 @@ export default function DoctorDirectoryPage() {
         <Suspense fallback={null}>
           <DoctorProfileModal
             doctor={profileDoctor}
-            onClose={() => setProfileDoctor(null)}
+            onClose={handleCloseProfile}
             onConsult={handleBookForDoctor}
           />
         </Suspense>

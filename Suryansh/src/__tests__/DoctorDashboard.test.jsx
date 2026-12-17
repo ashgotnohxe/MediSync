@@ -1,5 +1,5 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 
 import { DoctorDashboard } from "../components/DoctorApp";
 import DoctorDirectoryPage from "../components/DoctorDirectoryPage";
@@ -8,16 +8,19 @@ import DoctorPatientsPage from "../components/DoctorPatientsPage";
 import DoctorMedicinesPage from "../components/DoctorMedicinesPage";
 import DoctorHistoryPage from "../components/DoctorHistoryPage";
 import DoctorBedsPage from "../components/DoctorBedsPage";
+import RegisterPatientPage from "../components/RegisterPatientPage";
+import DoctorDetailsPage from "../components/DoctorDetailsPage";
+import ErrorBoundary from "../components/common/ErrorBoundary";
 
 import { AuthContext } from "../context/AuthContext";
-import { getDoctors } from "../services/doctorService";
+import { getDoctors, getDoctorById } from "../services/doctorService";
 import {
   getAppointments,
   createAppointment,
   updateAppointment,
   deleteAppointment,
 } from "../services/appointmentService";
-import { getPatients } from "../services/patientService";
+import { getPatients, createPatient } from "../services/patientService";
 import {
   getMedicines,
   getOrders,
@@ -167,6 +170,15 @@ describe("Doctor Dashboard & Portal Modules", () => {
     createAppointment.mockResolvedValue({ id: 99 });
     updateAppointment.mockResolvedValue({ id: 10, status: "done" });
     deleteAppointment.mockResolvedValue({});
+    createPatient.mockResolvedValue({ id: 3, name: "Priya Sharma", age: 32, bloodGroup: "O+" });
+    getDoctorById.mockResolvedValue({
+      id: 1,
+      name: "Dr. Ananya Rao",
+      specialty: "General Physician",
+      experience: "8 yrs",
+      rating: 4.8,
+      price: 150,
+    });
     createOrder.mockResolvedValue({ id: 55 });
     updateOrder.mockResolvedValue({ id: 1, status: "Dispatched" });
     createHistory.mockResolvedValue({ id: 77 });
@@ -233,12 +245,17 @@ describe("Doctor Dashboard & Portal Modules", () => {
     });
   });
 
-  test("DoctorAppointmentsPage prevents duplicate bookings and books new appointments", async () => {
+  test("DoctorAppointmentsPage prevents duplicate bookings, cancels duplicates, and books new appointments", async () => {
     renderDoctorView(<DoctorAppointmentsPage doctorName="Dr. Ananya Rao" />);
 
     expect(
       await screen.findByText("Rahul Verma already has an appointment with Dr. Ananya Rao")
     ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel Appointment" }));
+    await waitFor(() => {
+      expect(deleteAppointment).toHaveBeenCalledWith(10);
+    });
 
     fireEvent.change(screen.getByLabelText("Select Patient"), {
       target: { value: "Sneha Kapoor" },
@@ -349,5 +366,64 @@ describe("Doctor Dashboard & Portal Modules", () => {
     await waitFor(() => {
       expect(updateBed).toHaveBeenCalledWith(1, { available: 15, beds: 15 });
     });
+  });
+
+  test("RegisterPatientPage validates input and registers a new patient", async () => {
+    renderDoctorView(<RegisterPatientPage />);
+
+    fireEvent.change(screen.getByLabelText("Full Name"), { target: { value: "A" } });
+    fireEvent.click(screen.getByRole("button", { name: "Register Patient" }));
+    expect(await screen.findByText(/at least 2 characters/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Full Name"), { target: { value: "Priya Sharma" } });
+    fireEvent.change(screen.getByLabelText("Age"), { target: { value: "32" } });
+    fireEvent.change(screen.getByLabelText("Phone Number"), { target: { value: "+91 9876543210" } });
+    fireEvent.click(screen.getByRole("button", { name: "Register Patient" }));
+
+    await waitFor(() => {
+      expect(createPatient).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "Priya Sharma", age: 32, bloodGroup: "O+" })
+      );
+    });
+    expect(await screen.findByRole("button", { name: /Book Appointment for Priya Sharma/i })).toBeInTheDocument();
+  });
+
+  test("DoctorDetailsPage fetches doctor details and supports retry on failure", async () => {
+    getDoctorById.mockRejectedValueOnce(new Error("Doctor lookup failed"));
+
+    renderDoctorView(
+      <Routes>
+        <Route path="/doctors/:id" element={<DoctorDetailsPage />} />
+      </Routes>,
+      ["/doctors/1"]
+    );
+
+    expect(await screen.findByText("Doctor lookup failed")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByText("Dr. Ananya Rao")).toBeInTheDocument();
+    expect(screen.getByText(/₹150/)).toBeInTheDocument();
+  });
+
+  test("ErrorBoundary catches render errors and recovers on Try Again", () => {
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    let shouldThrow = true;
+
+    function MaybeCrash() {
+      if (shouldThrow) throw new Error("Simulated crash");
+      return <div>Recovered cleanly</div>;
+    }
+
+    render(
+      <ErrorBoundary>
+        <MaybeCrash />
+      </ErrorBoundary>
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Simulated crash");
+    shouldThrow = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
+    expect(screen.getByText("Recovered cleanly")).toBeInTheDocument();
+    spy.mockRestore();
   });
 });

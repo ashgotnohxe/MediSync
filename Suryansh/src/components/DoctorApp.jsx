@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback, memo, lazy, Suspense } from "react";
 import { Routes, Route, Navigate, Link } from "react-router-dom";
 import { useFetch } from "../hooks/useFetch";
 import { getAppointments, updateAppointment, deleteAppointment } from "../services/appointmentService";
@@ -8,15 +8,18 @@ import { getBeds, getEmergencies } from "../services/hospitalService";
 import { getOrders } from "../services/medicineService";
 import { getHistory } from "../services/historyService";
 import Layout from "./Layout";
-import DoctorAppointmentsPage from "./DoctorAppointmentsPage";
-import DoctorPatientsPage from "./DoctorPatientsPage";
-import DoctorBedsPage from "./DoctorBedsPage";
-import DoctorDirectoryPage from "./DoctorDirectoryPage";
-import DoctorMedicinesPage from "./DoctorMedicinesPage";
-import DoctorHistoryPage from "./DoctorHistoryPage";
-import RegisterPatientPage from "./RegisterPatientPage";
+import ErrorBoundary from "./common/ErrorBoundary";
 
-function StatCard({ icon, value, label, accentClass, to }) {
+// Route-level code splitting for Doctor Portal sections
+const DoctorAppointmentsPage = lazy(() => import("./DoctorAppointmentsPage"));
+const DoctorPatientsPage = lazy(() => import("./DoctorPatientsPage"));
+const DoctorBedsPage = lazy(() => import("./DoctorBedsPage"));
+const DoctorDirectoryPage = lazy(() => import("./DoctorDirectoryPage"));
+const DoctorMedicinesPage = lazy(() => import("./DoctorMedicinesPage"));
+const DoctorHistoryPage = lazy(() => import("./DoctorHistoryPage"));
+const RegisterPatientPage = lazy(() => import("./RegisterPatientPage"));
+
+const StatCard = memo(function StatCard({ icon, value, label, accentClass, to }) {
   const card = (
     <div className="doc-stat-card">
       <div className="doc-stat-icon">{icon}</div>
@@ -31,9 +34,9 @@ function StatCard({ icon, value, label, accentClass, to }) {
       {card}
     </Link>
   );
-}
+});
 
-function QueueRow({ appt, onComplete, onCancel, busy }) {
+const QueueRow = memo(function QueueRow({ appt, onComplete, onCancel, busy }) {
   const patientName = appt.patientName || appt.patient || "Patient";
   const time = appt.time || appt.slot || "Today";
 
@@ -76,7 +79,7 @@ function QueueRow({ appt, onComplete, onCancel, busy }) {
       </div>
     </div>
   );
-}
+});
 
 export function DoctorDashboard({ doctorName }) {
   const [busyId, setBusyId] = useState(null);
@@ -117,40 +120,52 @@ export function DoctorDashboard({ doctorName }) {
     [appointments]
   );
   const completedCount = appointments.length - waiting.length;
-  const freeBeds = beds.reduce((sum, b) => sum + Number(b.available ?? b.beds ?? 0), 0);
-  const totalBeds = beds.reduce((sum, b) => sum + Number(b.total ?? b.totalBeds ?? 0), 0);
+  const freeBeds = useMemo(
+    () => beds.reduce((sum, b) => sum + Number(b.available ?? b.beds ?? 0), 0),
+    [beds]
+  );
+  const totalBeds = useMemo(
+    () => beds.reduce((sum, b) => sum + Number(b.total ?? b.totalBeds ?? 0), 0),
+    [beds]
+  );
   const sosCount = useMemo(
     () => emergencies.length + history.filter((h) => h.type === "sos").length,
     [emergencies, history]
   );
 
-  async function handleComplete(id) {
-    if (busyId !== null) return;
-    setBusyId(id);
-    setActionError("");
-    try {
-      await updateAppointment(id, { status: "done" });
-      refetch();
-    } catch (err) {
-      setActionError(err?.message || "Could not update appointment.");
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const handleComplete = useCallback(
+    async (id) => {
+      if (busyId !== null) return;
+      setBusyId(id);
+      setActionError("");
+      try {
+        await updateAppointment(id, { status: "done" });
+        refetch();
+      } catch (err) {
+        setActionError(err?.message || "Could not update appointment.");
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [busyId, refetch]
+  );
 
-  async function handleCancel(id) {
-    if (busyId !== null) return;
-    setBusyId(id);
-    setActionError("");
-    try {
-      await deleteAppointment(id);
-      refetch();
-    } catch (err) {
-      setActionError(err?.message || "Could not cancel appointment.");
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const handleCancel = useCallback(
+    async (id) => {
+      if (busyId !== null) return;
+      setBusyId(id);
+      setActionError("");
+      try {
+        await deleteAppointment(id);
+        refetch();
+      } catch (err) {
+        setActionError(err?.message || "Could not cancel appointment.");
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [busyId, refetch]
+  );
 
   return (
     <div>
@@ -370,18 +385,22 @@ export function DoctorDashboard({ doctorName }) {
 
 export default function DoctorApp({ doctorName, onLogout }) {
   return (
-    <Routes>
-      <Route element={<Layout doctorName={doctorName} onLogout={onLogout} />}>
-        <Route index element={<DoctorDashboard doctorName={doctorName} />} />
-        <Route path="appointments" element={<DoctorAppointmentsPage doctorName={doctorName} />} />
-        <Route path="patients" element={<DoctorPatientsPage />} />
-        <Route path="beds" element={<DoctorBedsPage />} />
-        <Route path="register-patient" element={<RegisterPatientPage />} />
-        <Route path="directory" element={<DoctorDirectoryPage />} />
-        <Route path="medicines" element={<DoctorMedicinesPage />} />
-        <Route path="history" element={<DoctorHistoryPage doctorName={doctorName} />} />
-        <Route path="*" element={<Navigate to="/doctor-portal" replace />} />
-      </Route>
-    </Routes>
+    <ErrorBoundary>
+      <Suspense fallback={<div className="doc-loading" role="status">Loading portal section...</div>}>
+        <Routes>
+          <Route element={<Layout doctorName={doctorName} onLogout={onLogout} />}>
+            <Route index element={<DoctorDashboard doctorName={doctorName} />} />
+            <Route path="appointments" element={<DoctorAppointmentsPage doctorName={doctorName} />} />
+            <Route path="patients" element={<DoctorPatientsPage />} />
+            <Route path="beds" element={<DoctorBedsPage />} />
+            <Route path="register-patient" element={<RegisterPatientPage />} />
+            <Route path="directory" element={<DoctorDirectoryPage />} />
+            <Route path="medicines" element={<DoctorMedicinesPage />} />
+            <Route path="history" element={<DoctorHistoryPage doctorName={doctorName} />} />
+            <Route path="*" element={<Navigate to="/doctor-portal" replace />} />
+          </Route>
+        </Routes>
+      </Suspense>
+    </ErrorBoundary>
   );
 }

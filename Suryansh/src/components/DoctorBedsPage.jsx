@@ -1,4 +1,4 @@
-import { useContext, useState, useMemo } from "react";
+import { useContext, useState, useMemo, useCallback, memo } from "react";
 import { Navigate } from "react-router-dom";
 import { useFetch } from "../hooks/useFetch";
 import { useDebounce } from "../hooks/useDebounce";
@@ -10,6 +10,65 @@ import { readStoredUserRole } from "../utils/doctorPortalHelpers";
 function getAvailable(hospital) {
   return Number(hospital.available ?? hospital.beds ?? 0);
 }
+
+const BedCard = memo(function BedCard({ hospital, savingId, onChangeBed }) {
+  const available = getAvailable(hospital);
+  const total = Number(hospital.total ?? hospital.totalBeds ?? 0);
+  const isAvailable = available > 0;
+  const percentage = total > 0 ? (available / total) * 100 : 0;
+  const saving = savingId !== null;
+
+  return (
+    <div className="card bed-card">
+      <div className="card-header">
+        <div>
+          <h3>{hospital.name}</h3>
+          <div className="tags">
+            {hospital.type && <span className="badge red-badge">{hospital.type}</span>}
+            {hospital.categories?.map((category) => (
+              <span key={category} className="badge blue-badge">{category}</span>
+            ))}
+          </div>
+        </div>
+        <div className={`status ${isAvailable ? "status-green" : "status-red"}`}>
+          {available} / {total} free
+        </div>
+      </div>
+
+      <div className="progress-container">
+        <div
+          className={`progress-bar ${isAvailable ? "bg-green" : "bg-red"}`}
+          style={{ width: `${percentage}%` }}
+        />
+      </div>
+
+      <div className="bed-controls">
+        <button
+          type="button"
+          className="control-btn"
+          onClick={() => onChangeBed(hospital, available - 1)}
+          disabled={saving || available <= 0}
+          aria-label={`Decrease bed count for ${hospital.name}`}
+        >
+          −
+        </button>
+        <div className="control-value">
+          <span className="big-number">{available}</span>
+          <span className="small-text">{savingId === hospital.id ? "Saving..." : "Available"}</span>
+        </div>
+        <button
+          type="button"
+          className="control-btn"
+          onClick={() => onChangeBed(hospital, available + 1)}
+          disabled={saving || available >= total}
+          aria-label={`Increase bed count for ${hospital.name}`}
+        >
+          +
+        </button>
+      </div>
+    </div>
+  );
+});
 
 function BedList({ initialBeds }) {
   const [beds, setBeds] = useState(initialBeds);
@@ -36,25 +95,28 @@ function BedList({ initialBeds }) {
     return filtered;
   }, [beds, debouncedSearch, sort]);
 
-  async function changeBedCount(hospital, available) {
-    if (savingId !== null) return;
+  const changeBedCount = useCallback(
+    async (hospital, available) => {
+      if (savingId !== null) return;
 
-    const previousBeds = beds;
-    const changes = { available, beds: available };
-    setSavingId(hospital.id);
-    setSaveError("");
+      const previousBeds = beds;
+      const changes = { available, beds: available };
+      setSavingId(hospital.id);
+      setSaveError("");
 
-    setBeds((curr) => curr.map((bed) => (bed.id === hospital.id ? { ...bed, ...changes } : bed)));
+      setBeds((curr) => curr.map((bed) => (bed.id === hospital.id ? { ...bed, ...changes } : bed)));
 
-    try {
-      await updateBed(hospital.id, changes);
-    } catch {
-      setBeds(previousBeds);
-      setSaveError(`Could not update beds for ${hospital.name}. Try again.`);
-    } finally {
-      setSavingId(null);
-    }
-  }
+      try {
+        await updateBed(hospital.id, changes);
+      } catch {
+        setBeds(previousBeds);
+        setSaveError(`Could not update beds for ${hospital.name}. Try again.`);
+      } finally {
+        setSavingId(null);
+      }
+    },
+    [savingId, beds]
+  );
 
   return (
     <div>
@@ -85,64 +147,14 @@ function BedList({ initialBeds }) {
         <p className="empty-state">No hospitals match your search.</p>
       ) : (
         <div className="card-list">
-          {visibleBeds.map((hospital) => {
-            const available = getAvailable(hospital);
-            const total = Number(hospital.total ?? hospital.totalBeds ?? 0);
-            const isAvailable = available > 0;
-            const percentage = total > 0 ? (available / total) * 100 : 0;
-            const saving = savingId !== null;
-
-            return (
-              <div key={hospital.id} className="card bed-card">
-                <div className="card-header">
-                  <div>
-                    <h3>{hospital.name}</h3>
-                    <div className="tags">
-                      {hospital.type && <span className="badge red-badge">{hospital.type}</span>}
-                      {hospital.categories?.map((category) => (
-                        <span key={category} className="badge blue-badge">{category}</span>
-                      ))}
-                    </div>
-                  </div>
-                  <div className={`status ${isAvailable ? "status-green" : "status-red"}`}>
-                    {available} / {total} free
-                  </div>
-                </div>
-
-                <div className="progress-container">
-                  <div
-                    className={`progress-bar ${isAvailable ? "bg-green" : "bg-red"}`}
-                    style={{ width: `${percentage}%` }}
-                  />
-                </div>
-
-                <div className="bed-controls">
-                  <button
-                    type="button"
-                    className="control-btn"
-                    onClick={() => changeBedCount(hospital, available - 1)}
-                    disabled={saving || available <= 0}
-                    aria-label={`Decrease bed count for ${hospital.name}`}
-                  >
-                    −
-                  </button>
-                  <div className="control-value">
-                    <span className="big-number">{available}</span>
-                    <span className="small-text">{savingId === hospital.id ? "Saving..." : "Available"}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="control-btn"
-                    onClick={() => changeBedCount(hospital, available + 1)}
-                    disabled={saving || available >= total}
-                    aria-label={`Increase bed count for ${hospital.name}`}
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+          {visibleBeds.map((hospital) => (
+            <BedCard
+              key={hospital.id}
+              hospital={hospital}
+              savingId={savingId}
+              onChangeBed={changeBedCount}
+            />
+          ))}
         </div>
       )}
     </div>

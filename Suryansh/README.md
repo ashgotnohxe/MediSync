@@ -62,4 +62,16 @@ npm run build
 
 # 4. Run ESLint checks
 npm run lint
+
+# 5. Run Jest unit & integration tests (and coverage)
+npm test
+npm run test:coverage
 ```
+
+---
+
+## 🌐 Deployment (Vercel / Netlify)
+
+- **SPA Rewrites:** Configured in `vercel.json` (Vercel) and `public/_redirects` (Netlify) so client-side routes like `/doctor-portal/patients` work on direct reload.
+- **Environment Variables:** Set `VITE_API_URL` in your Vercel/Netlify project settings to your hosted `json-server-auth` API base URL (defaults to `http://localhost:4000` locally; see `.env.example`).
+- **Build Settings:** Root directory `Suryansh`, build command `npm run build`, output directory `dist`.

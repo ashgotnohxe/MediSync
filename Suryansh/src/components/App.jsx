@@ -14,6 +14,7 @@ import Home from "./Home";
 import Auth from "./Auth";
 import Navbar from "./Navbar";
 import ProtectedRoute from "./ProtectedRoute";
+import ErrorBoundary from "./common/ErrorBoundary";
 
 import "../App.css";
 
@@ -133,8 +134,9 @@ export default function App() {
         )}
 
       <main className="app-main-content">
-        <Suspense fallback={<PageLoader />}>
-          <Routes>
+        <ErrorBoundary>
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
             {/* Public Routes */}
             <Route
               path="/"
@@ -214,7 +216,8 @@ export default function App() {
             {/* 404 Fallback */}
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
-        </Suspense>
+          </Suspense>
+        </ErrorBoundary>
       </main>
 
       {/* Emergency SOS */}
